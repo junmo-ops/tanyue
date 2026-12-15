@@ -4,7 +4,7 @@ import { CommentOutlined, EyeOutlined, MessageOutlined, MoreOutlined } from '@an
 import { formatNumber, FEEDBACK_OPTIONS } from '../../shared.jsx'
 const { Text } = Typography
 
-export default function useThreadColumns({ showActions, feedbackSavingTid, handleFeedback, isMobile, compactStats, markSeen, openThreadAndMarkSeen, setMobileActionTid }) {
+export default function useThreadColumns({ showActions, feedbackSavingTid, handleFeedback, isMobile, compactStats, markSeen, onOpenThread, setMobileActionTid }) {
   return useMemo(() => [
     {
       title: '标题',
@@ -122,7 +122,7 @@ export default function useThreadColumns({ showActions, feedbackSavingTid, handl
             size="small"
             type="text"
             icon={<MessageOutlined />}
-            onClick={() => openThreadAndMarkSeen(record.tid)}
+            onClick={() => onOpenThread(record.tid, record.seen)}
           >
             评论
           </Button>
@@ -150,6 +150,6 @@ export default function useThreadColumns({ showActions, feedbackSavingTid, handl
         </Space>
       ),
     },
-  ].filter((column) => showActions || column.key !== 'actions'), [feedbackSavingTid, handleFeedback, isMobile, compactStats, markSeen, openThreadAndMarkSeen, showActions, setMobileActionTid])
+  ].filter((column) => showActions || column.key !== 'actions'), [feedbackSavingTid, handleFeedback, isMobile, compactStats, markSeen, onOpenThread, showActions, setMobileActionTid])
 
 }

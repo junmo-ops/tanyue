@@ -4,6 +4,7 @@ import { useControls } from '../useControls.js'
 import { ExportOutlined, MessageOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { COMMENT_PAGE_SIZE_OPTIONS, formatNumber, splitKeywords } from '../shared.jsx'
 
+import useDetailSeen, { validateDetail } from '../features/threads/useDetailSeen.js'
 import useCommentTask from '../features/threads/useCommentTask.js'
 import ReaderHeader from '../ReaderHeader.jsx'
 
@@ -20,7 +21,7 @@ function highlightCommentText(value, keywords) {
   ))
 }
 
-export default function ThreadDetailPage({ tid, onBack }) {
+export default function ThreadDetailPage({ tid, onBack, seenTids, onSeen }) {
   const { Alert, Button, Empty, Form, Input, List, Pagination, Progress, Select, Space, message, Typography } = useControls()
   const { Text, Title } = Typography
   const [detail, setDetail] = useState({ thread: null, comments: [] })
@@ -49,7 +50,7 @@ export default function ThreadDetailPage({ tid, onBack }) {
         if (!response.ok) {
           throw new Error(payload.error || '评论加载失败')
         }
-        setDetail(payload)
+        setDetail(validateDetail(payload, tid))
       } catch (error) {
         if (!ignore) {
           setError(error.message)
@@ -69,6 +70,7 @@ export default function ThreadDetailPage({ tid, onBack }) {
     }
   }, [tid, filters, page, revision])
 
+  useDetailSeen(loading || error ? null : detail.thread, seenTids, onSeen)
   const comments = useMemo(() => detail.comments || [], [detail.comments])
   const highlightKeywords = useMemo(() => splitKeywords(filters.q), [filters.q])
   const handleCommentSearch = (values) => {

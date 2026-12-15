@@ -77,7 +77,7 @@ export default function MobileApp(){
     const current=here()
     if(current!==path){
       if(!options.replace)window.history.replaceState({...state,tyScroll:window.scrollY},'',current)
-      window.history[options.replace?'replaceState':'pushState']({...state,tyFrom:options.replace?state.tyFrom:current,tyScroll:0},'',path)
+      window.history[options.replace?'replaceState':'pushState']({...state,markOnDisplay:options.markOnDisplay,tyFrom:options.replace?state.tyFrom:current,tyScroll:0},'',path)
       savedScroll.current=0
     }
     setSheet('');setLocation(here())
@@ -89,7 +89,7 @@ export default function MobileApp(){
   },[])
   const shared={go,back,location,forums,seen,onSeen}
   let page=null
-  if(pathname.startsWith('/thread/'))page=<Detail key={pathname} {...shared} tid={decodeURIComponent(pathname.slice(8))}/>
+  if(pathname.startsWith('/thread/'))page=<Detail key={pathname} {...shared} onSeen={window.history.state?.markOnDisplay ? onSeen : undefined} tid={decodeURIComponent(pathname.slice(8))}/>
   else if(pathname==='/admin')page=<Admin {...shared}/>
   else if(pathname==='/rankings')page=<Rankings {...shared}/>
   else if(pathname==='/words')page=<Words {...shared}/>

@@ -78,8 +78,7 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
   }
   function openComments(item){
     setPanel('')
-    go('/thread/'+encodeURIComponent(item.tid))
-    markRead(item)
+    go('/thread/'+encodeURIComponent(item.tid),{markOnDisplay:!Number(item.seen)})
   }
   async function saveAction(kind){
     if(busy||!thread)return

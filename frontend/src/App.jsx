@@ -170,11 +170,11 @@ function App() {
     setRoute(getRoute())
   }, [])
 
-  const openThreadDetail = useCallback((tid) => {
+  const openThreadDetail = useCallback((tid, seen) => {
     const nextTid = String(tid)
     listUrlRef.current = `${window.location.pathname}${window.location.search}`
     listScrollRef.current = window.scrollY
-    window.history.pushState({ fromThreadList: true, listUrl: listUrlRef.current, listScroll: listScrollRef.current }, '', siteUrl(`/thread/${encodeURIComponent(nextTid)}`))
+    window.history.pushState({ fromThreadList: true, listUrl: listUrlRef.current, listScroll: listScrollRef.current, markOnDisplay: !Number(seen) }, '', siteUrl(`/thread/${encodeURIComponent(nextTid)}`))
     setRoute(getRoute())
     window.scrollTo({ top: 0 })
   }, [])
@@ -252,7 +252,8 @@ function App() {
         seenTids={seenTids}
       />
       <Suspense fallback={<main className="app-shell" role="status">正在加载页面…</main>}>
-      {route.detailTid && <ThreadDetailPage key={route.detailTid} tid={route.detailTid} onBack={closeThreadDetail} />}
+      {route.detailTid && <ThreadDetailPage key={route.detailTid} tid={route.detailTid} onBack={closeThreadDetail}
+        seenTids={seenTids} onSeen={window.history.state?.markOnDisplay ? markSeen : undefined} />}
       {route.wordsOpen && <WordsPage onBackToThreads={closeWordsPage} />}
       {route.adminOpen && <CrawlAdminPage onBack={closeThreadDetail} />}
       {route.insightsOpen && <InsightsPage location={route.location} onBack={closeThreadDetail} onNavigate={navigateInsights} onSeen={markSeen} seenTids={seenTids} forums={forums} />}

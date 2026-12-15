@@ -4,6 +4,7 @@ import { LoadingContent } from '../Loading.jsx'
 import Input from 'antd-mobile/es/components/input'
 import Choice from './Choice.jsx'
 import { requestJson } from '../api/client.js'
+import useDetailSeen, { validateDetail } from '../features/threads/useDetailSeen.js'
 import useCommentTask from '../features/threads/useCommentTask.js'
 import { splitKeywords, COMMENT_PAGE_SIZE_OPTIONS } from '../shared.jsx'
 import { Bar, Body, Section, KV, Sheet, Field, Primary, Notice } from './ui.jsx'
@@ -16,7 +17,7 @@ function highlight(text,query) {
   const escaped=words.map(word=>Array.from(word,c=>'\\^$.*+?()[]{}|'.includes(c)?'\\'+c:c).join(''))
   return String(text||'').split(new RegExp('('+escaped.join('|')+')','gi')).map((s,i)=>i%2?<mark key={i}>{s}</mark>:s)
 }
-export default function Detail({tid,back}) {
+export default function Detail({tid,back,seen,onSeen}) {
   const [filters,setFilters]=useState(defaults)
   const [draft,setDraft]=useState(defaults)
   const [open,setOpen]=useState(false)
@@ -32,15 +33,16 @@ export default function Detail({tid,back}) {
   useEffect(()=>{
     const ctrl=new AbortController()
     requestJson('/api/thread?'+query,{signal:ctrl.signal})
-      .then(result=>{if(!ctrl.signal.aborted){setData(result);setError('')}})
+      .then(result=>{if(!ctrl.signal.aborted){setData(validateDetail(result,tid));setError('')}})
       .catch(err=>{if(!ctrl.signal.aborted)setError(err.message)})
       .finally(()=>{if(!ctrl.signal.aborted)setFinishedKey(requestKey)})
     return ()=>ctrl.abort()
-  },[query,requestKey])
+  },[query,requestKey,tid])
   async function fetchComments(){
     try{if(await run()){setPage(1);setReload(v=>v+1)}}catch(err){if(err.name!=='AbortError')setError(err.message)}
   }
   const thread=data?.thread
+  useDetailSeen(loading||error ? null : thread,seen,onSeen,setError)
   const pages=Math.max(1,Math.ceil((data?.total||0)/filters.page_size))
   return <><Bar back={back} title="帖子详情"/><Body>
     {error&&<Notice>{error} <button onClick={()=>setReload(v=>v+1)}>重新加载</button></Notice>}

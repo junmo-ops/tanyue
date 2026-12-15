@@ -165,11 +165,6 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
   }, [message, setData])
 
 
-  const openThreadAndMarkSeen = useCallback((tid) => {
-    markSeen(tid)
-    onOpenThread(tid)
-  }, [markSeen, onOpenThread])
-
   async function readMobileThread(event, tid) {
     const row = event.currentTarget.closest('article')
     const next = row?.nextElementSibling
@@ -184,7 +179,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
     }
   }
 
-  const columns = useThreadColumns({ showActions, feedbackSavingTid, handleFeedback, isMobile, compactStats: !screens.xl, markSeen, openThreadAndMarkSeen, setMobileActionTid })
+  const columns = useThreadColumns({ showActions, feedbackSavingTid, handleFeedback, isMobile, compactStats: !screens.xl, markSeen, onOpenThread, setMobileActionTid })
 
   const handleSearch = (values) => {
     const nextFilters = { ...filters, ...values }
@@ -467,7 +462,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
                   icon={<MessageOutlined />}
                   onClick={() => {
                     setMobileActionTid('')
-                    openThreadAndMarkSeen(mobileActionThread.tid)
+                    onOpenThread(mobileActionThread.tid, mobileActionThread.seen)
                   }}
                 >
                   评论
