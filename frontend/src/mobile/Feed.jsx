@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoadingContent } from '../Loading.jsx'
 import Input from 'antd-mobile/es/components/input'
 import Choice from './Choice.jsx'
@@ -8,7 +8,7 @@ import Switch from 'antd-mobile/es/components/switch'
 import { postJson } from '../api/client.js'
 import { siteId, siteUrl } from '../api/site.js'
 import useThreads from '../features/threads/useThreads.js'
-import { DEFAULT_FILTERS, HOT_DAY_VALUES, MAX_HOT_PERIOD, hotPeriodRange, parseUrlState, persistThreadFilters } from '../features/threads/filters.js'
+import { buildQuery, DEFAULT_FILTERS, HOT_DAY_VALUES, MAX_HOT_PERIOD, hotPeriodRange, parseUrlState, persistThreadFilters } from '../features/threads/filters.js'
 import { ORDER_OPTIONS, SORT_OPTIONS, RECOMMEND_PERCENT_OPTIONS, PAGE_SIZE_OPTIONS } from '../shared.jsx'
 import { Body, Chip, Field, KV, Notice, Primary, Sheet, Tabs, Tools, Chevron, Disclosure } from './ui.jsx'
 import './Feed.css'
@@ -33,6 +33,17 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
   const [{filters,page},setRoute]=useState(parseUrlState)
   const {data,setData,loading,loadError,loadThreads}=useThreads()
   const last=useRef(null)
+  // Keep the original last row even when reading it removes it from the screen.
+  const boundaries=useRef(new Map())
+  const queryKey=useRef('')
+  const loadPage=useCallback((filters,page)=>{
+    const key=buildQuery(filters,1)
+    if(queryKey.current!==key){
+      boundaries.current.clear()
+      queryKey.current=key
+    }
+    return loadThreads(filters,page,{afterTid:boundaries.current.get(page)})
+  },[loadThreads])
   const [panel,setPanel]=useState('')
   const [draft,setDraft]=useState(filters)
   const [thread,setThread]=useState(null)
@@ -51,9 +62,9 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
     }catch{/* Filters remain available without persistent storage. */}
     setRoute(next);setPanel('');setUndo(null)
     let current=true
-    loadThreads(next.filters,next.page).then(ok=>{if(current&&ok)last.current=location})
+    loadPage(next.filters,next.page).then(ok=>{if(current&&ok)last.current=location})
     return ()=>{current=false}
-  },[active,location,loadThreads])
+  },[active,location,loadPage])
   const apply=(patch,nextPage=1)=>{
     const next={...filters,...patch}
     persistThreadFilters(next);setPanel('');go(listUrl(next,nextPage))
@@ -88,7 +99,13 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
     try{await postJson('/api/feedback',{tid:undo.tid,feedback:undo.feedback||''});setData(current=>({...current,items:current.items.map(i=>i.tid===undo.tid?undo:i)}));setUndo(null)}catch(e){setError(e.message)}finally{setBusy(false)}
   }
   const visible=data.items.filter(t=>(!filters.hide_seen||!(Number(t.seen)||seen[t.tid]))&&(filters.show_disliked||t.feedback!=='dislike')&&(!filters.only_liked||t.feedback==='like'))
-  const pages=Math.max(1,Math.ceil(data.total/(data.page_size||filters.page_size)))
+  const nextPage=()=>{
+    if(filters.hide_seen && data.items.length){
+      boundaries.current.set(page+1,data.items.at(-1).tid)
+    }
+    apply({},page+1)
+  }
+  const pages=Math.max(1,data.total_pages)
   const range=hotPeriodRange(draft)
   return <>
     <div className="ty-feed-toolbar">
@@ -102,7 +119,7 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
         {filters.q&&<Chip onClick={()=>open('search')}>{filters.q}</Chip>}{filters.fid&&<Chip onClick={()=>open('filters')}>{forum(filters.fid)}</Chip>}
       </Tools>
     </div>
-    <Body>{(error||loadError)&&<Notice>{error||loadError} <button onClick={()=>{setError('');loadThreads(filters,page)}}>重试</button></Notice>}
+    <Body>{(error||loadError)&&<Notice>{error||loadError} <button onClick={()=>{setError('');loadPage(filters,page)}}>重试</button></Notice>}
       {undo&&<Notice>已收起不感兴趣的帖子 <button disabled={busy} onClick={restore}>撤销</button></Notice>}
       {loading&&!data.items.length&&<LoadingContent/>}
       {visible.map(item=>{
@@ -128,7 +145,7 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
         </article>
       })}
       {!loading&&!loadError&&!visible.length&&<Notice>当前条件下没有帖子 <button onClick={()=>apply({...DEFAULT_FILTERS,view_mode:filters.view_mode})}>重置筛选</button></Notice>}
-      {filters.view_mode!=='recommend'&&pages>1&&<nav className="ty-read-pages"><button disabled={page<=1} onClick={()=>apply({},page-1)}>上一页</button><span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>apply({},page+1)}>下一页</button></nav>}
+      {filters.view_mode!=='recommend'&&pages>1&&<nav className="ty-read-pages"><button disabled={loading||page<=1} onClick={()=>apply({},page-1)}>上一页</button><span>{page} / {pages}</span><button disabled={loading||page>=pages} onClick={nextPage}>下一页</button></nav>}
     </Body>
     {panel==='search'&&<Sheet title="搜索帖子" onClose={close} footer={<Primary onClick={()=>apply({q:draft.q.trim()})}>搜索</Primary>}><Field label="标题关键词或 TID"><Input type="search" value={draft.q} onChange={v=>update('q',v)} onEnterPress={()=>apply({q:draft.q.trim()})} /></Field></Sheet>}
     {panel==='period'&&<Sheet title="热帖时间范围" onClose={close} footer={<Primary disabled={!Number.isInteger(+draft.hot_days)||draft.hot_days<1||draft.hot_days>365} onClick={()=>apply({hot_days:+draft.hot_days,hot_period:draft.hot_period,hot_anchor:draft.hot_period?range.anchor:''})}>应用</Primary>}>

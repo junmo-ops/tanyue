@@ -21,12 +21,12 @@ export default function useThreads() {
   const requestIdRef = useRef(0)
   const controllerRef = useRef(null)
   useEffect(() => () => controllerRef.current?.abort(), [])
-  const loadThreads = useCallback(async (filters, page, { refresh = false } = {}) => {
+  const loadThreads = useCallback(async (filters, page, { refresh = false, afterTid } = {}) => {
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     const requestId = ++requestIdRef.current
-    const query = buildQuery(filters, page)
+    const query = buildQuery(filters, page) + (afterTid ? '&after_tid=' + encodeURIComponent(afterTid) : '')
     const recommendationKey = filters.view_mode === 'recommend' ? query : null
     if (refresh) recommendationsRef.current.clear()
     setLoadError('')

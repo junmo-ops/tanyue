@@ -104,6 +104,7 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
         where.append("tf.feedback = 'like'")
     where_sql = " WHERE " + " AND ".join(where) if where else ""
     recommendation_filter_sql = "AND" if where else "WHERE"
+    remaining = None
     offset = (page - 1) * page_size
     recommend_top_percent = _recommend_top_percent(params) if recommend else DEFAULT_RECOMMEND_TOP_PERCENT
     conn = connect_db(database_path)
@@ -165,15 +166,40 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
             rows = all_rows[offset : offset + page_size]
         else:
             order_expr = "CAST(rating AS INTEGER)" if sort == "rating" else sort
-            total = conn.execute(
+            after_tid = _first(params, "after_tid") if hide_seen else ""
+            boundary = ""
+            boundary_values = []
+            if after_tid:
+                # Look up the boundary outside the unread filter: it may itself be read.
+                anchor = conn.execute(
+                    f"SELECT {order_expr} FROM threads WHERE tid = ?", (after_tid,)
+                ).fetchone()
+                if anchor is None:
+                    raise ValueError("invalid after_tid")
+                # SQLite sorts NULL first in ascending order. Ties always use tid DESC.
+                value = anchor[0]
+                if value is None:
+                    later = f"{order_expr} IS NOT NULL" if order == "asc" else "0"
+                else:
+                    later = f"{order_expr} > ?" if order == "asc" else f"{order_expr} < ? OR {order_expr} IS NULL"
+                    boundary_values.append(value)
+                boundary = f"({later} OR ({order_expr} IS ? AND t.tid < ?))"
+                boundary_values.extend([value, after_tid])
+                offset = 0
+            # Keep total as the full unread count, but paginate the remaining suffix.
+            suffix_count = f"COUNT(CASE WHEN {boundary} THEN 1 END)" if boundary else "NULL"
+            total, remaining = conn.execute(
                 f"""
-                SELECT COUNT(1)
+                SELECT COUNT(1), {suffix_count}
                 FROM threads t
                 LEFT JOIN thread_feedback tf USING (tid)
                 {where_sql}
                 """,
-                values,
-            ).fetchone()[0]
+                [*boundary_values, *values],
+            ).fetchone()
+            if boundary:
+                where_sql += f" AND {boundary}"
+                values.extend(boundary_values)
             rows = conn.execute(
                 f"""
                 SELECT tid, fid, title, forum_name, author, author_id, posted_at,
@@ -201,6 +227,8 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
         items.append(item)
 
     total_pages = (total + page_size - 1) // page_size if total else 0
+    if remaining is not None:
+        total_pages = page - 1 + max(1, (remaining + page_size - 1) // page_size)
     return {
         "items": items,
         "page": page,
