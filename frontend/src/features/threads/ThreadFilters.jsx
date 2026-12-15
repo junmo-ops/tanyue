@@ -14,7 +14,7 @@ const VIEW_MODE_OPTIONS = [
 ]
 const HOT_DAY_OPTIONS = HOT_DAY_VALUES.map(value => ({ label: `${value} 天`, value, title: '' }))
 
-export default function ThreadFilters({ searchOpen, onToggleSeen, form, filters, isMobile, forumOptions, loading, showActions, setShowActions, mobileFiltersOpen, setMobileFiltersOpen, advancedFiltersOpen, setAdvancedFiltersOpen, handleSearch, handleViewModeChange, handleHotDaysChange, handleHotPeriodChange, handleShuffle, handleReset }) {
+export default function ThreadFilters({ exhausted, searchOpen, onToggleSeen, form, filters, isMobile, forumOptions, loading, showActions, setShowActions, mobileFiltersOpen, setMobileFiltersOpen, advancedFiltersOpen, setAdvancedFiltersOpen, handleSearch, handleViewModeChange, handleHotDaysChange, handleHotPeriodChange, handleShuffle, handleReset }) {
   const { Button, DatePicker, Form, Input, InputNumber, Segmented, Select, Switch } = useControls()
   const { RangePicker } = DatePicker
   function renderFilterActions() {
@@ -86,7 +86,7 @@ export default function ThreadFilters({ searchOpen, onToggleSeen, form, filters,
                 <span>{filters.hide_seen ? '✓ 隐藏已看' : '隐藏已看'}</span>
               </Button>
               <Button type="text" aria-expanded={mobileFiltersOpen} onClick={() => setMobileFiltersOpen(true)}><span>筛选</span></Button>
-              {filters.view_mode === 'recommend' && <Button type="text" disabled={loading} onClick={handleShuffle}><span>换一批</span></Button>}
+              {filters.view_mode === 'recommend' && <Button type="text" disabled={loading} onClick={handleShuffle}><span>{exhausted ? '重新抽取' : '换一批'}</span></Button>}
             </div>
           </> : <div className="browse-mode-row">
             <div className="browse-mode-control">
@@ -116,7 +116,7 @@ export default function ThreadFilters({ searchOpen, onToggleSeen, form, filters,
               </Form.Item>
             )}
             {!isMobile && <div className="primary-filter-actions">
-            {filters.view_mode === 'recommend' && <Button type="text" className="recommend-shuffle" icon={<SyncOutlined />} loading={loading} onClick={handleShuffle}>换一批</Button>}
+            {filters.view_mode === 'recommend' && <Button type="text" className="recommend-shuffle" icon={<SyncOutlined />} loading={loading} onClick={handleShuffle}>{exhausted ? '重新抽取' : '换一批'}</Button>}
             <Button
               type="text"
               icon={<FilterOutlined />}

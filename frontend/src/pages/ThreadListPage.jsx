@@ -32,7 +32,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
   const [form] = Form.useForm()
   const screens = useBreakpoint()
   const isMobile = !screens.md
-  const { data: rawData, setData, loading, loadError, loadThreads, requestIdRef } = useThreads()
+  const { data: rawData, setData, loading, loadError, loadThreads, requestIdRef } = useThreads(active)
   const data = useMemo(() => ({ ...rawData, items: rawData.items.map(item => seenTids[item.tid] ? { ...item, seen: 1 } : item) }), [rawData, seenTids])
   const { filters, page, applyFilters, searchKeyword: handleWordSearch } = useThreadFilters({ active, form, loadThreads, hasItems: data.items.length > 0 })
   const [dataStatus, setDataStatus] = useState(null)
@@ -235,8 +235,9 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
     applyFilters(nextFilters)
   }
 
+  const exhausted = filters.view_mode === 'recommend' && data.next_cursor === null
   const handleShuffle = () => {
-    applyFilters(filters, 1, true, { refresh: true })
+    applyFilters(filters, 1, true, { refresh: true, restart: exhausted })
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
@@ -322,7 +323,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
       </header>}
 
       <div className="thread-reader-content">
-      <ThreadFilters onToggleSeen={() => applyFilters({ ...filters, hide_seen: !filters.hide_seen })} {...{ searchOpen, form, filters, isMobile, forumOptions, loading, showActions, setShowActions, mobileFiltersOpen, setMobileFiltersOpen, advancedFiltersOpen, setAdvancedFiltersOpen, handleSearch, handleViewModeChange, handleHotDaysChange, handleHotPeriodChange, handleShuffle, handleReset }} />
+      <ThreadFilters exhausted={exhausted} onToggleSeen={() => applyFilters({ ...filters, hide_seen: !filters.hide_seen })} {...{ searchOpen, form, filters, isMobile, forumOptions, loading, showActions, setShowActions, mobileFiltersOpen, setMobileFiltersOpen, advancedFiltersOpen, setAdvancedFiltersOpen, handleSearch, handleViewModeChange, handleHotDaysChange, handleHotPeriodChange, handleShuffle, handleReset }} />
 
       <div id="period-insights" hidden={!showInsightsPreview}>
         <InsightsPreview filters={filters} isMobile={isMobile} active={active && showInsightsPreview} onOpen={onOpenInsights} onSeen={markSeen} seenTids={seenTids} refreshKey={insightsRevision} />
@@ -354,13 +355,15 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
         </div>
       </section>}
 
-      {loadError ? (
+      {exhausted && !loading && <div role="status" className="thread-result-state">本轮已全部展示，重新抽取可能出现重复帖子。</div>}
+      {loadError && (
         <div className="thread-result-state" role="alert">
           <Text strong>帖子加载失败</Text>
           <p>{loadError}</p>
-          <Button loading={loading} onClick={() => loadThreads(filters, page)}>重新加载</Button>
+          <Button loading={loading} onClick={filters.view_mode === 'recommend' ? handleShuffle : () => loadThreads(filters, page)}>重新加载</Button>
         </div>
-      ) : !loading && !listItems.length ? (
+      )}
+      {loadError && !data.items.length ? null : !loading && !listItems.length ? (
         <div className="thread-result-state">
           <Empty description="没有符合条件的帖子" />
           <Space wrap>
@@ -444,7 +447,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
       )}
       {filters.view_mode === 'recommend' && !loadError && data.items.length > 0 && (
         <div className="thread-result-state">
-          <Button size="large" icon={<SyncOutlined />} loading={loading} onClick={handleShuffle}>再看一批</Button>
+          <Button size="large" icon={<SyncOutlined />} loading={loading} onClick={handleShuffle}>{exhausted ? '重新抽取' : '再看一批'}</Button>
         </div>
       )}
       </div>

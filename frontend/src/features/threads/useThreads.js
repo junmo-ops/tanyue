@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { requestJson } from '../../api/client.js'
+import { requestBatch } from '../../api/batch.js'
+import { siteId } from '../../api/site.js'
 import { buildQuery } from './filters.js'
 
-export default function useThreads() {
-  const [data, setDataState] = useState({ items: [], total: 0, total_pages: 0, page_size: 50 })
+const emptyPage = { items: [], total: 0, total_pages: 0, page_size: 50 }
+
+export default function useThreads(active) {
+  const [data, setDataState] = useState(emptyPage)
   const dataRef = useRef(data)
   const recommendationsRef = useRef(new Map())
   const currentRecommendationRef = useRef(null)
@@ -20,38 +24,60 @@ export default function useThreads() {
   const [loadError, setLoadError] = useState('')
   const requestIdRef = useRef(0)
   const controllerRef = useRef(null)
+  const shuffleRef = useRef(null)
   useEffect(() => () => controllerRef.current?.abort(), [])
-  const loadThreads = useCallback(async (filters, page, { refresh = false, afterTid } = {}) => {
+  useEffect(() => {
+    if (!active) return
+    return () => shuffleRef.current?.abort()
+  }, [active])
+  const loadThreads = useCallback(async (filters, page, { refresh = false, restart = false, afterTid } = {}) => {
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     const requestId = ++requestIdRef.current
-    const query = buildQuery(filters, page) + (afterTid ? '&after_tid=' + encodeURIComponent(afterTid) : '')
-    const recommendationKey = filters.view_mode === 'recommend' ? query : null
-    if (refresh) recommendationsRef.current.clear()
+    const recommend = filters.view_mode === 'recommend'
+    const query = recommend ? buildQuery(filters, 1)
+      : buildQuery(filters, page) + (afterTid ? '&after_tid=' + encodeURIComponent(afterTid) : '')
+    const recommendationKey = recommend ? JSON.stringify([siteId, query]) : null
+    const saved = recommendationsRef.current.get(recommendationKey)
+    shuffleRef.current = saved && refresh ? controller : null
     setLoadError('')
-    if (recommendationKey !== null && recommendationsRef.current.has(recommendationKey)) {
+    if (saved && !refresh && !restart) {
       currentRecommendationRef.current = recommendationKey
-      setData(recommendationsRef.current.get(recommendationKey))
+      setData(saved)
       setLoading(false)
       return true
     }
+    if (recommend && !saved) {
+      currentRecommendationRef.current = null
+      setData(emptyPage)
+    }
     setLoading(true)
     try {
-      const payload = await requestJson(`/api/threads?${query}`, { signal: controller.signal })
-      if (requestId !== requestIdRef.current) return false
-      currentRecommendationRef.current = recommendationKey
-      setData(payload)
+      const url = `/api/threads?${query}`
+      const payload = recommend
+        ? await requestBatch(url, restart ? null : saved, controller.signal)
+        : await requestJson(url, { signal: controller.signal })
+      if (controller.signal.aborted || requestId !== requestIdRef.current) return false
+      // A first query with no matches is an empty filter result, not a finished round.
+      if (recommend && !payload.items.length && !saved) {
+        currentRecommendationRef.current = null
+        setData(emptyPage)
+      } else {
+        currentRecommendationRef.current = recommendationKey
+        setData(payload)
+      }
       return true
     } catch (error) {
-      if (requestId === requestIdRef.current && error.name !== 'AbortError') {
+      if (!controller.signal.aborted && requestId === requestIdRef.current && error.name !== 'AbortError') {
         setLoadError(error.message)
+        if (saved) return false
         currentRecommendationRef.current = null
-        setData(current => ({ ...current, items: [], total: 0, total_pages: 0 }))
+        setData(emptyPage)
       }
       return false
     } finally {
-      if (requestId === requestIdRef.current && !controller.signal.aborted) setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }, [setData])
   return { data, setData, loading, loadError, loadThreads, requestIdRef }

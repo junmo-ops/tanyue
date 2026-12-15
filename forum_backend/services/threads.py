@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .batches import random_batch
 from .common import (
     ALLOWED_SORTS,
     DEFAULT_RECOMMEND_TOP_PERCENT,
@@ -114,13 +115,13 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
             ensure_recommendation_candidates(conn, database_path)
             page = 1
             page_size = 50
-            rows = conn.execute(
+            rows, next_cursor = random_batch(conn, params,
                 f"""
                 SELECT t.tid, t.fid, t.title, t.forum_name, t.author, t.author_id, t.posted_at,
                        t.reply_count, t.view_count, t.heatlevel, t.source_page, t.detail_status,
                        t.participant_count, t.money, t.reward_money, t.purchase_count, t.rating, t.fetch_comments, tf.feedback,
                        COALESCE(tf.seen, 0) AS seen,
-                       0 AS interest_score
+                       0 AS interest_score, batch_key(t.tid) AS batch_position
                 FROM thread_recommendation_candidates rc
                 JOIN threads t ON t.tid = rc.tid
                 LEFT JOIN thread_feedback tf USING (tid)
@@ -129,11 +130,9 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
                   rc.reply_rank <= ((rc.day_count * ? + 99) / 100)
                   OR rc.view_rank <= ((rc.day_count * ? + 99) / 100)
                 )
-                ORDER BY RANDOM()
-                LIMIT 50
                 """,
-                [*values, recommend_top_percent, recommend_top_percent],
-            ).fetchall()
+                [*values, recommend_top_percent, recommend_top_percent], page_size,
+            )
             total = len(rows)
         elif sort == "interest_score":
             rows = conn.execute(
@@ -235,6 +234,7 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
         "page_size": page_size,
         "total": total,
         "total_pages": total_pages,
+        **({"next_cursor": next_cursor} if recommend else {}),
     }
 
 

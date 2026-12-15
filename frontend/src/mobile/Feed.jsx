@@ -31,7 +31,9 @@ const choices = items => items.map(({value,label}) => [value,label])
 
 export default function Feed({go,forums,siteName,openSites,openMenu,active,location,seen,onSeen}) {
   const [{filters,page},setRoute]=useState(parseUrlState)
-  const {data,setData,loading,loadError,loadThreads}=useThreads()
+  const {data,setData,loading,loadError,loadThreads}=useThreads(active)
+  const exhausted=filters.view_mode==='recommend'&&data.next_cursor===null
+  const shuffle=()=>loadThreads(filters,page,{refresh:true,restart:exhausted})
   const last=useRef(null)
   // Keep the original last row even when reading it removes it from the screen.
   const boundaries=useRef(new Map())
@@ -68,6 +70,11 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
   const apply=(patch,nextPage=1)=>{
     const next={...filters,...patch}
     persistThreadFilters(next);setPanel('');go(listUrl(next,nextPage))
+  }
+  function retry() {
+    setError('')
+    if(loadError && filters.view_mode==='recommend') shuffle()
+    else loadPage(filters,page)
   }
   const open=name=>{setDraft({...filters});setPanel(name)}
   const update=(key,value)=>setDraft(current=>({...current,[key]:value}))
@@ -114,11 +121,12 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
         <Chip className="ty-seen-toggle" active={filters.hide_seen} onClick={()=>apply({hide_seen:!filters.hide_seen})}>
           <span className="ty-seen-check" aria-hidden="true">{filters.hide_seen&&<CheckOutline className="ty-icon" aria-hidden="true"/>}</span>隐藏已看
         </Chip>
-        <Chip onClick={()=>open('filters')}>筛选</Chip>{filters.view_mode==='recommend'&&<Chip disabled={loading} onClick={()=>loadThreads(filters,page,{refresh:true})}>换一批</Chip>}
+        <Chip onClick={()=>open('filters')}>筛选</Chip>{filters.view_mode==='recommend'&&<Chip disabled={loading} onClick={shuffle}>{exhausted?'重新抽取':'换一批'}</Chip>}
         {filters.q&&<Chip onClick={()=>open('search')}>{filters.q}</Chip>}{filters.fid&&<Chip onClick={()=>open('filters')}>{forum(filters.fid)}</Chip>}
       </Tools>
     </div>
-    <Body>{(error||loadError)&&<Notice>{error||loadError} <button onClick={()=>{setError('');loadPage(filters,page)}}>重试</button></Notice>}
+    <Body>{exhausted&&!loading&&<Notice>本轮已全部展示，重新抽取可能出现重复帖子。</Notice>}
+      {(error||loadError)&&<Notice>{error||loadError} <button disabled={loading} onClick={retry}>重试</button></Notice>}
       {undo&&<Notice>已收起不感兴趣的帖子 <button disabled={busy} onClick={restore}>撤销</button></Notice>}
       {loading&&!data.items.length&&<LoadingContent/>}
       {visible.map(item=>{
@@ -143,7 +151,7 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
           </div>
         </article>
       })}
-      {!loading&&!loadError&&!visible.length&&<Notice>当前条件下没有帖子 <button onClick={()=>apply({...DEFAULT_FILTERS,view_mode:filters.view_mode})}>重置筛选</button></Notice>}
+      {!loading&&!loadError&&!exhausted&&!visible.length&&<Notice>当前条件下没有帖子 <button onClick={()=>apply({...DEFAULT_FILTERS,view_mode:filters.view_mode})}>重置筛选</button></Notice>}
       {filters.view_mode!=='recommend'&&pages>1&&<nav className="ty-read-pages"><button disabled={loading||page<=1} onClick={()=>apply({},page-1)}>上一页</button><span>{page} / {pages}</span><button disabled={loading||page>=pages} onClick={nextPage}>下一页</button></nav>}
     </Body>
     {panel==='search'&&<Sheet title="搜索帖子" onClose={close} footer={<Primary onClick={()=>apply({q:draft.q.trim()})}>搜索</Primary>}><Field label="标题关键词或 TID"><Input type="search" value={draft.q} onChange={v=>update('q',v)} onEnterPress={()=>apply({q:draft.q.trim()})} /></Field></Sheet>}
