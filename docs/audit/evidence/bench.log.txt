@@ -1,0 +1,26 @@
+100 ('delete',)
+rebuild [3.53] median 3.53
+list [3.85, 2.68, 2.66, 2.64, 2.81] median 2.68
+filter [1.92, 1.84, 1.79, 2.13, 1.97] median 1.92
+random50 [2.4, 2.46, 2.25, 2.26, 2.21] median 2.26
+snapshot [3.26, 2.54, 2.57, 2.82, 3.04] median 2.82
+interest [3.75, 3.74, 3.32] median 3.74
+batch size 50 overlap count vs first [40, 39, 40, 40, 39]
+10000 ('delete',)
+rebuild [78.17] median 78.17
+list [7.26, 8.57, 7.44, 7.36, 8.12] median 7.44
+filter [9.12, 7.58, 9.75, 7.5, 7.83] median 7.83
+random50 [19.31, 20.73, 20.98, 21.25, 19.65] median 20.73
+snapshot [3.45, 3.39, 5.01, 4.07, 3.32] median 3.45
+interest [347.84, 289.4, 214.99] median 289.4
+batch size 50 overlap count vs first [1, 0, 0, 0, 0]
+100000 ('delete',)
+rebuild [901.92] median 901.92
+list [53.91, 52.4, 52.7, 52.23, 53.03] median 52.7
+filter [119.73, 93.13, 98.53, 90.29, 84.94] median 93.13
+random50 [196.99, 211.58, 152.67, 138.46, 152.52] median 152.67
+snapshot [3.16, 2.55, 2.41, 2.39, 2.38] median 2.41
+interest [2312.91, 2648.96, 2384.17] median 2384.17
+batch size 50 overlap count vs first [0, 0, 0, 0, 0]
+read during write [44.24, 52.09, 50.33, 62.19, 58.16] median 52.09
+[('ok',)] [] (100000,)

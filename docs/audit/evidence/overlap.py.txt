@@ -1,0 +1,18 @@
+import sqlite3,time,threading
+from forum_backend.db import rebuild_recommendation_candidates
+from forum_backend.services.threads import query_threads
+from forum_backend.services.feedback import save_seen
+path='restore.db'
+ready=threading.Event()
+def timed(key,fn):
+ t=time.perf_counter();fn();print(key,round(1000*(time.perf_counter()-t),1))
+def rebuild():
+ c=sqlite3.connect(path);c.row_factory=sqlite3.Row
+ c.set_trace_callback(lambda s:ready.set() if 'INSERT INTO thread_recommendation_candidates' in s else None)
+ with c:rebuild_recommendation_candidates(c)
+ c.close()
+a=threading.Thread(target=timed,args=('rebuild',rebuild));a.start();assert ready.wait(5)
+b=threading.Thread(target=timed,args=('seen parallel',lambda:save_seen(path,'9000001',1)));b.start()
+timed('list parallel',lambda:query_threads(path,'https://example.invalid',{}))
+a.join();b.join()
+timed('seen idle',lambda:save_seen(path,'9000001',0))

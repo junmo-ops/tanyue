@@ -1,0 +1,14 @@
+const {chromium}=require("playwright");
+(async()=>{const b=await chromium.launch({channel:'chrome'});try{for(let w of [390,1440]){
+let p=await b.newPage({viewport:{width:w,height:w===390?844:900},isMobile:w===390,hasTouch:w===390});p.setDefaultTimeout(3000)
+let url='http://127.0.0.1:19844';await p.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.abort())
+let wait=()=>p.waitForTimeout(550),show=async()=>{await wait();console.log(w,p.url(),(await p.locator('body').innerText()).slice(0,340),await p.locator('input').evaluateAll(xs=>xs.map(x=>x.placeholder)))}
+await p.addInitScript(()=>{window.longs=[];new PerformanceObserver(l=>window.longs.push(...l.getEntries().map(e=>e.duration))).observe({type:"longtask",buffered:true})})
+let snap=async n=>{await wait();await p.screenshot({path:w+'-'+n+'.png'});console.log(n,p.url(),await p.evaluate(()=>[document.documentElement.scrollWidth,scrollY,window.longs,document.querySelectorAll('*').length]))}
+await p.goto(url+'/?view=all&q=9000005');await p.getByText(/测试帖子 005/).first().waitFor()
+if(w===390){await p.getByRole('button',{name:/帖子操作/}).click();await p.getByText(/查看本地评论/).click()}else await p.getByText('评论',{exact:true}).first().click()
+await p.getByText(/第 1 条评论内容/).first().waitFor();await snap('comments');await p.goBack();await snap('returned')
+await p.goto(url+'/?view=all&page_size=200');await wait();await snap('large')
+if(w===390){await p.getByRole('button',{name:'搜索帖子'}).click();await wait();await p.locator("input[type=search]").fill("工具");await p.getByText("搜索",{exact:true}).click();await snap("submit")}
+await p.route("**/api/threads?*",async r=>{await p.waitForTimeout(1800);await r.fulfill({status:503,json:{error:"模拟暂不可用"}})});await p.reload();await snap("loading");await p.waitForTimeout(4800);await snap("error");console.log((await p.locator("body").innerText()).slice(-150));await p.unroute("**/api/threads?*");await p.reload();await p.getByText(/测试帖子/).first().waitFor();await snap("recover")
+}}finally{await b.close()}})()

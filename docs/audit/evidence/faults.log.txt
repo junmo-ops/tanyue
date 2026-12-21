@@ -1,0 +1,8 @@
+板块 95 第 1 页完成：新增 1，更新 0
+板块 95 第 2 页完成：新增 0，更新 0
+sync {'success_count': 2, 'failure_count': 0} [1, 2]
+[(1, 'succeeded', '{"new": 1, "updated": 0, "empty": false}'), (2, 'succeeded', '{"new": 0, "updated": 0, "empty": true}')]
+committed ['2', '1'] random stale ['1']
+random refreshed ['2', '1']
+board95 ['1'] random50 board95 []
+history {'items': [{'tid': '1', 'title': 'demo', 'visited_at': '2026-12-12 14:09:37', 'url': 'https://example.invalid/forum.php?mod=viewthread&tid=1'}, {'tid': '2', 'title': 'demo', 'visited_at': '2026-12-12 14:09:37', 'url': 'https://example.invalid/forum.php?mod=viewthread&tid=2'}], 'has_more': False} unseen ['2', '1']

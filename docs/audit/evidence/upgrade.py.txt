@@ -1,0 +1,22 @@
+from forum_backend.db import init_db
+from forum_backend.services.insights import query_insights
+from forum_backend.services.rankings import read_rankings
+from forum_backend.services.crawl_jobs import CrawlJobs
+import tempfile
+with tempfile.TemporaryDirectory() as d:
+ p=d+'/upgrade.db'
+ c=init_db(p)
+ with c:
+  c.execute('drop table browsing_history')
+  c.execute('drop index idx_ranking_snapshots_day')
+  c.execute('delete from schema_migrations where version>4')
+  for hour in ('01','08','17'):
+   c.execute("insert into ranking_snapshots(metric,period,captured_at,entries) values('views','today',?, '[]')",('2026-05-01T'+hour+':00:00+00:00',))
+ c.close()
+ for _ in range(2):
+  c=init_db(p)
+  print(c.execute('select max(version) from schema_migrations').fetchone()[0],[x[0] for x in c.execute('select captured_at from ranking_snapshots order by id')],c.execute('select count(*) from browsing_history').fetchone()[0])
+  c.close()
+for mode in ['preview','full']:
+ x=query_insights('synthetic.db','https://example.invalid',dict(anchor='2026-05-25',days='14',mode=mode))
+ print(mode,list(x),x['missed']['total'],len(x['missed']['items']),x['growth'].get('eligible_count'))

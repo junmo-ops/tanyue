@@ -1,0 +1,20 @@
+const {chromium}=require("playwright");
+(async()=>{const b=await chromium.launch({channel:'chrome'});try{for(let w of [390]){
+let p=await b.newPage({viewport:{width:w,height:w===390?844:900},isMobile:w===390,hasTouch:w===390});p.setDefaultTimeout(3000)
+let url='http://127.0.0.1:19844';await p.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.abort())
+let wait=()=>p.waitForTimeout(550),show=async()=>{await wait();console.log(w,p.url(),(await p.locator('body').innerText()).slice(0,340),await p.locator('input').evaluateAll(xs=>xs.map(x=>x.placeholder)))}
+await p.goto(url);await show();await wait();await journey(p,w,wait,show)
+}}finally{await b.close()}})()
+async function journey(p,w,wait,show){
+const m=w===390,click=s=>p.getByText(s,{exact:true}).first().click(),btn=s=>p.getByRole('button',{name:s}).first().click(),snap=async name=>{await wait();await p.screenshot({path:w+'-'+name+'.png'});console.log(name,await p.evaluate(()=>[document.documentElement.scrollWidth,scrollY,document.querySelectorAll('*').length,performance.getEntriesByType('paint').map(x=>x.startTime)]))}
+try{
+await snap('start');await click('全部帖子');await wait()
+if(m)await btn('搜索帖子')
+let input=p.locator(m?'input[type=search]':'input[placeholder*=TID]').first();await input.fill('示例');await input.press('Enter');await show();await snap('list')
+if(await p.getByRole("button",{name:"关闭"}).count())await btn("关闭");await snap("closed");for(let i of [16,1]){
+let button=m?p.getByRole('button',{name:/帖子操作/}):p.getByText('评论',{exact:true})
+console.log('buttons',await button.count());await button.nth(i).click();if(m)await btn('查看本地评论');await show();await snap('read'+i);await p.goBack();await show();await snap('back'+i)
+}
+if(m)await btn('更多功能');await click('浏览记录');await show();await snap('history');console.log(await p.locator('a').evaluateAll(aa=>aa.map(a=>a.href).slice(-3)))
+}catch(e){console.log(e.message.slice(0,700));await snap('fail')}
+}

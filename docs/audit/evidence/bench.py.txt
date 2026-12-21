@@ -1,0 +1,38 @@
+from scripts.seed_test_db import seed_test_database
+from forum_backend.services.threads import query_threads
+from forum_backend.services.rankings import read_rankings
+from forum_backend.services.crawl_store import ensure_schema
+from forum_backend.db import refresh_recommendation_candidates
+import time,sqlite3,threading,statistics,shutil
+base='https://forum.example.com'
+def measure(label,fn,n=5):
+ a=[]
+ for i in range(n):
+  t=time.perf_counter();fn();a.append(round((time.perf_counter()-t)*1000,2))
+ print(label,a,'median',statistics.median(a),flush=True)
+for size in (100,10000,100000):
+ path='synthetic.db'
+ seed_test_database(path,size)
+ from forum_backend.services.crawl_jobs import CrawlJobs
+ CrawlJobs(path,{},start_background=False).close()
+ c=sqlite3.connect(path)
+ print(size,c.execute('pragma journal_mode').fetchone())
+ c.executemany("insert into ranking_snapshots(metric,period,captured_at,entries) values('views','today',date('2024-01-01',?),?)",[(f'+{i} days','['+','.join('{"tid":"%s"}'%k for k in range(100))+']') for i in range(365)])
+ c.commit()
+ def q(**kw):return query_threads(path,base,kw)['items']
+ measure('rebuild',lambda:refresh_recommendation_candidates(path),1)
+ measure('list',q)
+ measure('filter',lambda:q(q='工具',fid='903',hide_seen='1'))
+ measure('random50',lambda:q(recommend='1',recommend_top_percent='50'))
+ measure('snapshot',lambda:read_rankings(path,base,'views','today'))
+ measure('interest',lambda:q(sort='interest_score'),3)
+ def batch():return {r['tid'] for r in q(recommend='1',recommend_top_percent='50')}
+ x=batch();print('batch size',len(x),'overlap count vs first',[len(x&batch()) for i in range(5)])
+ if size==100000:
+  ready=threading.Event()
+  def write():
+   db=sqlite3.connect(path);db.execute('update threads set view_count=view_count+1 where rowid<=500');ready.set();time.sleep(.2);db.commit();db.close()
+  t=threading.Thread(target=write);t.start();ready.wait();measure('read during write',q);t.join()
+ c.close()
+shutil.copyfile(path,'restore.db')
+r=sqlite3.connect('restore.db');print(r.execute('pragma integrity_check').fetchall(),r.execute('pragma foreign_key_check').fetchmany(2),r.execute('select count(*) from threads').fetchone())

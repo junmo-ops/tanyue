@@ -1,0 +1,49 @@
+Python 3.13.0
+v24.14.1
+----------------------------------------------------------------------
+Ran 132 tests in 5.110s
+
+OK
+
+> frontend@0.0.0 lint
+> eslint .
+
+0
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.67s
+ValueError: 配置必须包含至少一个板块。
+1440 http://127.0.0.1:19844/?page=1&view=recommend 帖子发现
+start [ 1440, 0, 2132, [ 116, 116 ] ]
+1440 http://127.0.0.1:19844/?page=1&q=%E7%A4%BA%E4%BE%8B&view=all 帖子发现
+list [ 1440, 0, 2199, [ 116, 116 ] ]
+1440 http://127.0.0.1:19844/thread/9000072 帖子详情
+read5 [ 1440, 0, 2350, [ 116, 116 ] ]
+1440 http://127.0.0.1:19844/?page=1&q=%E7%A4%BA%E4%BE%8B&view=all 帖子发现
+back5 [ 1440, 0, 2206, [ 116, 116 ] ]
+1440 http://127.0.0.1:19844/thread/9000074 帖子详情
+read1 [ 1440, 0, 2349, [ 116, 116 ] ]
+1440 http://127.0.0.1:19844/?page=1&q=%E7%A4%BA%E4%BE%8B&view=all 帖子发现
+back1 [ 1440, 0, 2205, [ 116, 116 ] ]
+1440 http://127.0.0.1:19844/history 浏览记录
+history [ 1440, 0, 402, [ 72, 72 ] ]
+start [ 390, 0, 77, [ 84, 84 ] ]
+list [ 390, 0, 797, [ 84, 84 ] ]
+390 http://127.0.0.1:19844/ 坛
+start [ 390, 0, 77, [ 116, 116 ] ]
+390 http://127.0.0.1:19844/?view=all&page=1&q=%E7%A4%BA%E4%BE%8B&hot_days=7&hide_seen=1 坛
+list [ 390, 0, 797, [ 116, 116 ] ]
+390 http://127.0.0.1:19844/thread/9000028 帖子详情
+read16 [ 390, 0, 795, [ 116, 116 ] ]
+390 http://127.0.0.1:19844/?view=all&page=1&q=%E7%A4%BA%E4%BE%8B&hot_days=7&hide_seen=1 坛
+back16 [ 390, 959, 764, [ 116, 116 ] ]
+390 http://127.0.0.1:19844/thread/9000036 帖子详情
+read1 [ 390, 0, 781, [ 116, 116 ] ]
+390 http://127.0.0.1:19844/?view=all&page=1&q=%E7%A4%BA%E4%BE%8B&hot_days=7&hide_seen=1 坛
+back1 [ 390, 0, 750, [ 116, 116 ] ]
+390 http://127.0.0.1:19844/history 浏览记录
+history [ 390, 0, 773, [ 116, 116 ] ]
