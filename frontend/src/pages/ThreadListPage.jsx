@@ -1,3 +1,4 @@
+import VisitLink from '../VisitLink.jsx'
 import MobileSheet from '../MobileSheet.jsx'
 import { siteFetch, siteUrl } from '../api/site.js'
 import SiteMenu from '../SiteMenu.jsx'
@@ -276,6 +277,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
         </div>
         <MobileSheet title="更多功能" open={menuOpen} onClose={() => setMenuOpen(false)}>
           <nav className="compact-reader-menu" aria-label="功能导航" onClick={() => setMenuOpen(false)}>
+            <Button type="text" href={siteUrl('/history')}>浏览记录</Button>
             <Button type="text" href={siteUrl('/rankings')} icon={<TrophyOutlined />} onClick={onOpenRankings}>排行榜</Button>
             <Button type="text" icon={<BarChartOutlined />} onClick={() => onOpenInsights(filters)}>数据分析</Button>
             <Button type="text" icon={<TagsOutlined />} onClick={onOpenWords}>随机发现</Button>
@@ -319,6 +321,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
           )}
         </div>
         <nav className="thread-hero-actions" aria-label="功能导航">
+          <Button type="text" href={siteUrl('/history')}>浏览记录</Button>
           <Button type="text" href={siteUrl('/rankings')} icon={<TrophyOutlined />} onClick={onOpenRankings}>排行榜</Button>
           <Button type="text" icon={<BarChartOutlined />} onClick={() => onOpenInsights(filters)}>数据分析</Button>
           <Button type="text" icon={<TagsOutlined />} onClick={onOpenWords} aria-label="随机发现">随机发现</Button>
@@ -385,7 +388,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
                 {listItems.map((thread) => (
                   <article className={`mobile-thread-item ${Number(thread.seen) === 1 ? 'is-seen' : ''}`} key={thread.tid}>
                     <div className="mobile-thread-main">
-                      <a
+                      <VisitLink thread={thread}
                         className="mobile-thread-title"
                         href={thread.official_url}
                         target="_blank"
@@ -394,7 +397,7 @@ export default function ThreadListPage({ active, onOpenThread, onOpenWords, onOp
                         onClick={event => readMobileThread(event, thread.tid)}
                       >
                         {thread.title}
-                      </a>
+                      </VisitLink>
                       <div className="mobile-thread-meta">
                         <span className="mobile-forum-badge">{forumLabel(thread.fid)}</span>
                         <time title={thread.posted_at}>{thread.posted_at?.slice(0, 10) || '-'}</time>

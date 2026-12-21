@@ -1,3 +1,4 @@
+import VisitLink from '../VisitLink.jsx'
 import { LinkOutline } from 'antd-mobile-icons'
 import { useState } from 'react'
 import { LoadingContent } from '../Loading.jsx'
@@ -46,7 +47,7 @@ export default function Rankings({location,go,back}){
     <Tabs items={metrics} value={metric[0]} onChange={m=>navigate(m,period[0],historical?selectedDate:'')}/>
     <Tools>{periods.map(([id,t,h])=><Chip key={id} active={period[0]===id} onClick={()=>navigate(metric[0],id,historical?selectedDate:'')}>{historical?h:t}</Chip>)}{historical&&<button className="ty-link" onClick={()=>navigate(metric[0],period[0])}>回到最新</button>}</Tools>
     <Body>{listing.error||current.error?<Notice>{listing.error||current.error} <button onClick={listing.error?listing.retry:current.retry}>重试</button></Notice>:!data?(date&&listing.data&&!selectedId?<Notice>该日期没有这份榜单的快照</Notice>:<LoadingContent label="正在读取榜单"/>):null}
-      {data?.entries.map(e=><a className="ty-ranked" key={e.tid} href={e.url} target="_blank" rel="noreferrer"><b>{String(e.rank).padStart(2,'0')}</b><div className="ty-row"><strong>{e.title}</strong><span className="ty-meta"><span>{e.forum||e.author_and_date}</span><em>{Number(e.value).toLocaleString()} {metric[1]}</em></span></div></a>)}
+      {data?.entries.map(e=><VisitLink thread={e} className="ty-ranked" key={e.tid} href={e.url} target="_blank" rel="noreferrer"><b>{String(e.rank).padStart(2,'0')}</b><div className="ty-row"><strong>{e.title}</strong><span className="ty-meta"><span>{e.forum||e.author_and_date}</span><em>{Number(e.value).toLocaleString()} {metric[1]}</em></span></div></VisitLink>)}
       {data&&!data.entries.length&&<Notice>{data.snapshot?'本期榜单暂无帖子':'暂无快照，可在采集管理中采集榜单。'}</Notice>}
       {listing.data&&collecting(listing.data)&&<Notice>已采集 {listing.data.job.completed} / {listing.data.job.total} 份</Notice>}
       {listing.data?.job?.error&&<Notice>{listing.data.job.error}</Notice>}

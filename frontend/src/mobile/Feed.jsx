@@ -1,3 +1,4 @@
+import VisitLink from '../VisitLink.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { LoadingContent } from '../Loading.jsx'
 import Input from 'antd-mobile/es/components/input'
@@ -110,9 +111,9 @@ export default function Feed({go,forums,siteName,openSites,openMenu,active,locat
         const boardName=forum(item.fid)
         const postedDate=item.posted_at?.slice(0,10)
         return <article className={'ty-feed-row'+(isSeen?' is-seen':'')} key={item.tid}>
-          <a href={item.official_url || siteUrl('/thread/'+encodeURIComponent(item.tid))}
+          <VisitLink thread={item} href={item.official_url || siteUrl('/thread/'+encodeURIComponent(item.tid))}
             target={item.official_url ? '_blank' : undefined} rel="noreferrer"
-            onClick={()=>markRead(item)}><strong>{item.title}</strong></a>
+            onClick={()=>markRead(item)}><strong>{item.title}</strong></VisitLink>
           <div className="ty-meta">
             <div className="ty-feed-post-meta">
               <span className="ty-feed-board" title={boardName}>{boardName}</span>

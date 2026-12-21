@@ -1,3 +1,5 @@
+import VisitLink from '../VisitLink.jsx'
+import { useRecordVisit } from '../useRecordVisit.js'
 import { siteFetch } from '../api/site.js'
 import { useEffect, useMemo, useState } from 'react'
 import { useControls } from '../useControls.js'
@@ -24,6 +26,7 @@ export default function ThreadDetailPage({ tid, onBack }) {
   const { Alert, Button, Empty, Form, Input, List, Pagination, Progress, Select, Space, message, Typography } = useControls()
   const { Text, Title } = Typography
   const [detail, setDetail] = useState({ thread: null, comments: [] })
+  useRecordVisit(detail.thread)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const { run: fetchComments, running: fetchingComments, progress: commentProgress } = useCommentTask(tid)
@@ -114,9 +117,9 @@ export default function ThreadDetailPage({ tid, onBack }) {
               <span>{formatNumber(detail.thread.view_count)} 浏览</span>
               {detail.thread.reward_money != null && <span>{formatNumber(detail.thread.reward_money)} 金钱</span>}
               {detail.thread.purchase_count != null && <span>{formatNumber(detail.thread.purchase_count)} 人购买</span>}
-              <a href={detail.thread.official_url} target="_blank" rel="noreferrer">
+              <VisitLink thread={detail.thread} href={detail.thread.official_url} target="_blank" rel="noreferrer">
                 打开原帖 <ExportOutlined />
-              </a>
+              </VisitLink>
             </div>
           )}
         </div>

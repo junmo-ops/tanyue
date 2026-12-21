@@ -1,3 +1,5 @@
+import VisitLink from '../VisitLink.jsx'
+import { useRecordVisit } from '../useRecordVisit.js'
 import { LinkOutline } from 'antd-mobile-icons'
 import { useEffect, useState } from 'react'
 import { LoadingContent } from '../Loading.jsx'
@@ -23,6 +25,7 @@ export default function Detail({tid,back}) {
   const [page,setPage]=useState(1)
   const [reload,setReload]=useState(0)
   const [data,setData]=useState(null)
+  useRecordVisit(data?.thread)
   const [error,setError]=useState('')
   const [finishedKey,setFinishedKey]=useState('')
   const query=new URLSearchParams({tid,page,...filters}).toString()
@@ -49,7 +52,7 @@ export default function Detail({tid,back}) {
       <h2 className="ty-detail-heading">{thread.title}</h2>
       <div className="ty-meta">{[thread.forum_name||'fid '+thread.fid,thread.author,thread.posted_at].filter(Boolean).join('　')}</div>
       <div className="ty-read-counts">{[['回复',thread.reply_count],['浏览',thread.view_count]].map(([label,value])=><div key={label}>{label}<b>{Number(value||0).toLocaleString()}</b></div>)}</div>
-      <KV label="原帖地址"><a href={thread.official_url} target="_blank" rel="noreferrer">打开原帖 <LinkOutline className="ty-icon" aria-hidden="true"/></a></KV>
+      <KV label="原帖地址"><VisitLink thread={thread} href={thread.official_url} target="_blank" rel="noreferrer">打开原帖 <LinkOutline className="ty-icon" aria-hidden="true"/></VisitLink></KV>
       <Section title="评论" action={<button onClick={()=>{setDraft(filters);setOpen(true)}}>筛选</button>}/>
       {filters.q||filters.exclude_q?<Notice>{[filters.q&&'包含 '+filters.q,filters.exclude_q&&'排除 '+filters.exclude_q].filter(Boolean).join(' · ')}</Notice>:null}
       <div aria-busy={loading}>{(data.comments||[]).map((c,i)=><article className="ty-comment" key={c.pid??i}>

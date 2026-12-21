@@ -1,3 +1,4 @@
+import VisitLink from '../VisitLink.jsx'
 import { RightOutline } from 'antd-mobile-icons'
 import { useState } from 'react'
 import { LoadingContent } from '../Loading.jsx'
@@ -20,8 +21,8 @@ function Threads({items=[],go,seen,onSeen,growth=false}){
     const alreadySeen=seen[thread.tid]||Number(thread.seen)
     const markRead=()=>{if(!alreadySeen)onSeen(thread.tid)}
     return <Row key={thread.tid} className="ty-insight-thread"
-      title={<a href={thread.official_url||siteUrl(localPath)} target={thread.official_url?'_blank':undefined}
-        rel="noreferrer" onClick={markRead}>{thread.title}</a>}
+      title={<VisitLink thread={thread} href={thread.official_url||siteUrl(localPath)} target={thread.official_url?'_blank':undefined}
+        rel="noreferrer" onClick={markRead}>{thread.title}</VisitLink>}
       meta={[thread.forum_name,thread.posted_at?.slice(0,10),alreadySeen?'已看':'',growth?'浏览 +'+num(thread.view_growth):''].filter(Boolean).join('　')}
       end={<button type="button" className="ty-insight-comments" aria-label={'查看本地评论：'+thread.title}
         onClick={()=>{markRead();go(localPath)}}>{growth?'回复 +'+num(thread.reply_growth):num(thread.reply_count)+' 回复'}</button>}/>

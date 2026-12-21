@@ -5,6 +5,8 @@ import { useControls } from './useControls.js'
 import zhCN from 'antd/locale/zh_CN'
 import './App.css'
 import './Reader.css'
+import HistoryList from './HistoryList.jsx'
+import ReaderHeader from './ReaderHeader.jsx'
 import ThreadListPage from './pages/ThreadListPage.jsx'
 import { isWordsPath, parseThreadTidFromPath, parseWordsUrlState, writeWordsUrlState } from './shared.jsx'
 import { DEFAULT_FILTERS, writeUrlState } from './features/threads/filters.js'
@@ -72,6 +74,7 @@ const darkTheme = {
 
 function getRoute() {
   return {
+    historyOpen: window.location.pathname === '/history',
     detailTid: parseThreadTidFromPath(),
     wordsOpen: isWordsPath(),
     adminOpen: window.location.pathname === '/admin',
@@ -96,7 +99,7 @@ function App() {
   const currentTheme = dark ? darkTheme : appTheme
   const [route, setRoute] = useState(getRoute)
   const [forums, setForums] = useState([])
-  const threadListActive = !route.detailTid && !route.wordsOpen && !route.adminOpen && !route.insightsOpen && !route.rankingsOpen
+  const threadListActive = !route.detailTid && !route.wordsOpen && !route.adminOpen && !route.insightsOpen && !route.rankingsOpen && !route.historyOpen
   const needsForums = threadListActive || route.insightsOpen
   const [seenTids, setSeenTids] = useState({})
   const listUrlRef = useRef(window.location.pathname === '/' ? `/${window.location.search}` : '/')
@@ -133,7 +136,7 @@ function App() {
     const handlePopState = () => {
       const nextRoute = getRoute()
       setRoute(nextRoute)
-      if (!nextRoute.detailTid && !nextRoute.wordsOpen && !nextRoute.adminOpen && !nextRoute.insightsOpen && !nextRoute.rankingsOpen) {
+      if (!nextRoute.detailTid && !nextRoute.wordsOpen && !nextRoute.adminOpen && !nextRoute.insightsOpen && !nextRoute.rankingsOpen && !nextRoute.historyOpen) {
         const savedScroll = window.history.state?.pageScroll ?? window.history.state?.insightScroll
         window.requestAnimationFrame(() => window.scrollTo({ top: Number.isFinite(savedScroll) ? savedScroll : listScrollRef.current }))
       }
@@ -252,6 +255,7 @@ function App() {
         seenTids={seenTids}
       />
       <Suspense fallback={<main className="app-shell" role="status">正在加载页面…</main>}>
+      {route.historyOpen && <main className="app-shell thread-list-shell"><ReaderHeader title="浏览记录" onBack={() => window.location.assign(siteUrl('/'))} /><HistoryList /></main>}
       {route.detailTid && <ThreadDetailPage key={route.detailTid} tid={route.detailTid} onBack={closeThreadDetail} />}
       {route.wordsOpen && <WordsPage onBackToThreads={closeWordsPage} />}
       {route.adminOpen && <CrawlAdminPage onBack={closeThreadDetail} />}
