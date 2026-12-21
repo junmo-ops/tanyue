@@ -1,7 +1,7 @@
 """Versioned startup migrations. Unknown historical metrics stay NULL."""
 import sqlite3
 
-LATEST_VERSION = 5
+LATEST_VERSION = 6
 
 
 def migrate(conn: sqlite3.Connection, initialize_legacy) -> None:
@@ -92,3 +92,13 @@ def migrate(conn: sqlite3.Connection, initialize_legacy) -> None:
                 ON ranking_snapshots(metric, period, date(captured_at, '+8 hours'))
             """)
             conn.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (5)")
+    if version < 6:
+        conn.execute("BEGIN IMMEDIATE")
+        with conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS browsing_history (
+                    id INTEGER PRIMARY KEY, tid TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL, visited_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            conn.execute("INSERT OR IGNORE INTO schema_migrations(version) VALUES (6)")

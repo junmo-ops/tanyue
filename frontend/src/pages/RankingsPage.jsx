@@ -1,3 +1,4 @@
+import VisitLink from '../VisitLink.jsx'
 import { siteUrl } from '../api/site.js'
 import { useEffect, useRef, useState } from 'react'
 import { Grid, Table } from 'antd'
@@ -31,7 +32,7 @@ const rankClass = rank => rank <= 3 ? 'rankings-position is-leading' : 'rankings
 
 function RankedThread({ entry, mobile = false }) {
   return <>
-    <a className={mobile ? 'mobile-thread-title' : 'thread-title rankings-title'} href={entry.url} target="_blank" rel="noreferrer">{entry.title}</a>
+    <VisitLink thread={entry} className={mobile ? 'mobile-thread-title' : 'thread-title rankings-title'} href={entry.url} target="_blank" rel="noreferrer">{entry.title}</VisitLink>
     {(entry.forum || entry.author_and_date) && (
       <div className={mobile ? 'mobile-thread-meta' : 'rankings-meta'}>
         {entry.forum && <span>{entry.forum}</span>}

@@ -24,6 +24,7 @@ from forum_backend.config import configured_fids, database_settings
 from forum_backend.services.comment_jobs import CommentJobs
 from forum_backend.services.crawl_jobs import CrawlBusy, CrawlJobs
 from forum_backend.services.sites import SiteRegistry, discover, probe
+from forum_backend.services.history import read_history, record_visit
 from forum_backend.services.rankings import read_rankings
 
 from forum_backend.api.services import (
@@ -115,6 +116,15 @@ class ForumRequestHandler(BaseHTTPRequestHandler):
             self._send_json(self.server.sites.listing(), 200)
             return
         if parsed.path.startswith('/api/') and not self._select_site():
+            return
+        if parsed.path == '/api/history':
+            try:
+                page = int(parse_qs(parsed.query).get('page', ['1'])[0])
+                self._send_json(read_history(self.site.database_path, self.site.base_url, page), 200)
+            except ValueError:
+                self._send_json({'error': '无效的页码'}, 400)
+            except sqlite3.Error:
+                self._send_json({'error': '历史记录暂时不可用'}, 500)
             return
         if parsed.path == '/api/rankings':
             params = parse_qs(parsed.query)
@@ -221,6 +231,7 @@ class ForumRequestHandler(BaseHTTPRequestHandler):
         if not self._select_site():
             return
         crawl_actions = {
+            '/api/history': lambda body: record_visit(self.site.database_path, body),
             '/api/crawl-jobs': self.site.crawl_jobs.submit,
             '/api/rankings/refresh': lambda body: self.site.crawl_jobs.submit_rankings(),
             '/api/crawl-jobs/stop': lambda body: self.site.crawl_jobs.stop(body.get('id')),

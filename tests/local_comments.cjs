@@ -9,7 +9,7 @@ async function regression() {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     page.setDefaultTimeout(5000)
     const items = ['A', 'B'].map(tid => ({ tid, title: tid, seen: 0 }))
-    const writes = []
+    const writes = [], visits = []
     await page.route('**/*', route => {
       const url = new URL(route.request().url())
       if (url.origin !== 'https://forum.test') return route.abort()
@@ -18,6 +18,9 @@ async function regression() {
         case '/api/sites': return send({ items: [{ id: 'default', name: 'Test' }] })
         case '/api/forums': return send({ items: [] })
         case '/api/threads': return send({ items, total: 2, total_pages: 1, page_size: 50 })
+        case '/api/history':
+          visits.push(route.request().postDataJSON().tid)
+          return send({ ok: true })
         case '/api/seen':
           writes.push(route.request().postDataJSON().tid)
           return send({ ok: true })
@@ -43,6 +46,7 @@ async function regression() {
     await page.getByText('评论页2').waitFor()
     await page.goBack()
     await page.locator('.ty-feed-toolbar').waitFor()
+    assert.deepEqual(visits, ['B'])
     assert.deepEqual({ visible: await page.locator('.ty-feed-row a').allTextContents(), writes },
       { visible: ['A'], writes: ['B'] })
   } finally {

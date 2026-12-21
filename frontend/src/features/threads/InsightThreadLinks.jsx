@@ -1,12 +1,13 @@
+import VisitLink from '../../VisitLink.jsx'
 const number = value => Number(value || 0).toLocaleString('zh-CN')
 const timeLabel = value => new Date(value).toLocaleString('zh-CN', { hour12: false })
 
 export default function InsightThreadLinks({ items = [], onSeen, seenTids = {}, growth = false, compact = false }) {
   return <ul className={`insight-thread-list${compact ? ' is-compact' : ''}`}>
     {items.map(item => <li key={item.tid}>
-      <a className="insight-thread-title" href={item.official_url} target="_blank" rel="noopener noreferrer" onClick={() => onSeen(item.tid)}>
+      <VisitLink thread={item} className="insight-thread-title" href={item.official_url} target="_blank" rel="noopener noreferrer" onClick={() => onSeen(item.tid)}>
         {item.title}<span className="sr-only">（在新标签页打开原帖）</span>
-      </a>
+      </VisitLink>
       <div className="insight-thread-meta">
         <span>{item.forum_name || '未分类'}</span>
         {!compact && <span>{item.posted_at?.slice(0, 10) || '日期未知'}</span>}

@@ -1,3 +1,4 @@
+import VisitLink from '../../VisitLink.jsx'
 import { useMemo } from 'react'
 import { Button, Dropdown, Space, Tag, Typography } from 'antd'
 import { CommentOutlined, EyeOutlined, MessageOutlined, MoreOutlined } from '@ant-design/icons'
@@ -13,7 +14,7 @@ export default function useThreadColumns({ showActions, feedbackSavingTid, handl
       render: (title, record) => (
         <div className="thread-title-cell">
           <div className="thread-title-line">
-            <a
+            <VisitLink thread={record}
               className="thread-title"
               href={record.official_url}
               target="_blank"
@@ -21,7 +22,7 @@ export default function useThreadColumns({ showActions, feedbackSavingTid, handl
               onClick={() => markSeen(record.tid)}
             >
               {title}
-            </a>
+            </VisitLink>
             {Number(record.seen) === 1 && (
               <Tag color="default" className="thread-seen-tag">已看</Tag>
             )}

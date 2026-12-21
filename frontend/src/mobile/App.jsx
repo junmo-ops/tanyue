@@ -5,10 +5,11 @@ import { requestJson, postJson } from '../api/client.js'
 import { siteId, siteUrl } from '../api/site.js'
 import { prefersDark, themeStorageKey } from '../appearance.js'
 import useViewportInsets from '../useViewportInsets.js'
+import HistoryList from '../HistoryList.jsx'
 import Feed from './Feed.jsx'
 import { LoadingPage } from '../Loading.jsx'
 import Sites from './Sites.jsx'
-import { Body, Notice, Sheet } from './ui.jsx'
+import { Bar, Body, Notice, Sheet } from './ui.jsx'
 import './mobile.css'
 
 const Admin=lazy(()=>import('./Admin.jsx'))
@@ -17,7 +18,7 @@ const Words=lazy(()=>import('./Words.jsx'))
 const Insights=lazy(()=>import('./Insights.jsx'))
 const Detail=lazy(()=>import('./Detail.jsx'))
 const here=()=>window.location.pathname+window.location.search
-const menuItems=[['排行榜','/rankings'],['数据分析','/insights'],['随机发现','/words'],['采集管理','/admin']]
+const menuItems=[['排行榜','/rankings'],['浏览记录','/history'],['数据分析','/insights'],['随机发现','/words'],['采集管理','/admin']]
 
 export default function MobileApp(){
   useViewportInsets()
@@ -90,6 +91,7 @@ export default function MobileApp(){
   const shared={go,back,location,forums,seen,onSeen}
   let page=null
   if(pathname.startsWith('/thread/'))page=<Detail key={pathname} {...shared} onSeen={window.history.state?.markOnDisplay ? onSeen : undefined} tid={decodeURIComponent(pathname.slice(8))}/>
+  else if(pathname==='/history')page=<><Bar title="浏览记录" back={back}/><Body><HistoryList/></Body></>
   else if(pathname==='/admin')page=<Admin {...shared}/>
   else if(pathname==='/rankings')page=<Rankings {...shared}/>
   else if(pathname==='/words')page=<Words {...shared}/>
