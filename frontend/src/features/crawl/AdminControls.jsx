@@ -4,6 +4,7 @@ import { useControls } from '../../useControls.js'
 import { MoreOutlined, PlusOutlined } from '@ant-design/icons'
 import ResponsiveRecords from './ResponsiveRecords.jsx'
 import CrawlWorkModal from './CrawlWorkModal.jsx'
+import BoardManager from './BoardManager.jsx'
 import { postJson, requestJson } from '../../api/client.js'
 
 const labels = { sync: '同步列表', details: '补全详情', comments: '抓取评论', rankings: '采集排行榜' }
@@ -19,7 +20,7 @@ const fields = [
 ]
 const date = (value) => value ? new Date(value * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '—'
 
-export default function AdminControls({ view, isMobile, onQueued, onNavigate, forums, overviewTask, showOverview }) {
+export default function AdminControls({ view, isMobile, onQueued, onNavigate, forums, overviewTask, showOverview, siteName, onForumsChange }) {
   const { Alert, Button, Card, Collapse, Dropdown, Form, Input, InputNumber, Modal, Select, Space, Switch, Tabs, Tag, Typography, message } = useControls()
   const [data, setData] = useState({ presets: [], schedules: [] })
   const [settingsForm] = Form.useForm()
@@ -33,6 +34,8 @@ export default function AdminControls({ view, isMobile, onQueued, onNavigate, fo
   const [runPreview, setRunPreview] = useState(null)
   const [dirty, setDirty] = useState(false)
   const [login, setLogin] = useState(null)
+  const [cookie, setCookie] = useState(null)
+  const [managing, setManaging] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   useEffect(() => {
@@ -56,6 +59,7 @@ export default function AdminControls({ view, isMobile, onQueued, onNavigate, fo
     try {
       const result = await postJson(`/api/crawl-admin/${path}`, body)
       await done?.(result)
+      if (path === 'cookie') return message.success(result.message)
       try { setData(await requestJson('/api/crawl-admin')) }
       catch { message.warning('操作已完成，页面状态暂未刷新，请勿重复提交') }
       if (path !== 'check-login') message.success(path === 'presets/run' ? `已加入 ${result.ids?.length || 1} 个采集任务，将按顺序执行` : '操作已保存')
@@ -111,6 +115,20 @@ export default function AdminControls({ view, isMobile, onQueued, onNavigate, fo
   }
   return <>
     {error && <Alert type="error" title={error} />}
+    {managing && <BoardManager siteName={siteName} forums={forums} presets={data.presets}
+      onClose={() => setManaging(false)} onSaved={items => {
+        onForumsChange(items)
+        setManaging(false)
+        message.success(`已保存 ${items.length} 个采集板块`)
+      }} />}
+    <Modal title="更新 Cookie" open={cookie !== null} okText="保存 Cookie" cancelText="取消"
+      confirmLoading={busy === 'cookie'} okButtonProps={{ disabled: !cookie?.trim() || !!busy }}
+      onCancel={() => { if (!busy) setCookie(null) }}
+      onOk={() => act('cookie', 'cookie', { cookie }, () => { setCookie(null); setLogin(null) })}>
+      <Typography.Paragraph>保存后将覆盖「{siteName || '当前论坛'}」的登录信息。请仅在可信网络操作。</Typography.Paragraph>
+      <Input.Password aria-label="新 Cookie" placeholder="粘贴完整 Cookie，例如 a=1; b=2" autoComplete="off"
+        visibilityToggle={false} disabled={!!busy} value={cookie ?? ''} onChange={e => setCookie(e.target.value)} />
+    </Modal>
     {view === 'overview' && showOverview && <div className={`crawl-console-grid${overviewTask ? '' : ' is-idle'}`}>
       {overviewTask}
       <section className="crawl-console-panel crawl-console-shortcuts" aria-labelledby="crawl-shortcuts-title">
@@ -148,8 +166,16 @@ export default function AdminControls({ view, isMobile, onQueued, onNavigate, fo
         ]} />
       </> },
       { key: 'settings', label: '采集配置与登录检查', children: <>
+        <Space style={{ marginBottom: 16 }}>
+          <Button disabled={!!busy || !forums?.length} onClick={() => setManaging(true)}>板块管理</Button>
+          <Typography.Text type="secondary">已选 {forums?.length || 0} 个采集板块</Typography.Text>
+        </Space>
         <Typography.Paragraph type="secondary">配置仅影响之后提交的管理端任务；已排队任务及命令行配置不变。</Typography.Paragraph>
-        <Space wrap style={{ marginBottom: 16 }}><Button loading={busy === 'login'} disabled={!!busy || !data.settings} onClick={() => act('login', 'check-login', {}, setLogin)}>检查 Cookie 与站点访问</Button><Typography.Text type="secondary">仅检查站点连接，不采集或显示 Cookie。</Typography.Text></Space>
+        <Space wrap style={{ marginBottom: 16 }}>
+          <Button disabled={!!busy || !data.settings} onClick={() => setCookie('')}>更新 Cookie</Button>
+          <Button loading={busy === 'login'} disabled={!!busy || !data.settings} onClick={() => act('login', 'check-login', {}, setLogin)}>检查 Cookie 与站点访问</Button>
+          <Typography.Text type="secondary">仅检查站点连接，不采集或显示 Cookie。</Typography.Text>
+        </Space>
         {login && <Alert style={{ marginBottom: 16 }} showIcon type={login.status === 'ok' ? 'success' : 'warning'} title={login.message} />}
         <Form name="admin_settings" form={settingsForm} layout="vertical" onValuesChange={() => setDirty(true)} onFinish={(values) => act('settings', 'settings', values, () => setDirty(false))}>
           <Collapse defaultActiveKey={['collection']} items={[{key: 'collection', label: '采集数量与并发', forceRender: true, children: <div className="crawl-settings-grid">{fields.filter(([section]) => section !== 'network').map(([section, key, label, min, max, precision = 0]) => <Form.Item key={`${section}.${key}`} name={[section, key]} label={label} rules={[{ required: true }]}><InputNumber min={min} max={max} precision={precision} style={{ width: '100%' }} /></Form.Item>)}

@@ -54,6 +54,15 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(self.row(second)['status'], 'running')
         self.assertEqual(self.row(third)['status'], 'cancelled')
 
+    def test_queued_sync_keeps_board_selection(self):
+        first, _ = self.start({'kind': 'sync'})
+        second = self.jobs.submit({'kind': 'sync', 'fid': '95'})['id']
+        self.jobs.config['list_sync']['fids'] = ['166']
+        self.jobs._finish(first, '', 'succeeded')
+        self.assertEqual(self.row(second)['status'], 'running')
+        self.assertEqual(self.jobs.executor.submit.call_args.args[-1]['list_sync']['fids'], ['95'])
+        self.assertEqual(self.jobs.preview({'kind': 'sync'})['fids'], ['166'])
+
     def test_settings_snapshot_and_validation(self):
         settings = self.jobs.settings()
         first, _ = self.start({'kind': 'sync'})
@@ -188,6 +197,36 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(result['failure_count'], 1)
         with database(self.path) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM crawl_comment_pages').fetchone()[0], 0)
+
+    def test_selected_boards_preview_queue_and_fetch(self):
+        from urllib.parse import parse_qs, urlsplit
+        self.jobs.config['list_sync']['fids'] = ['95', '97', '166']
+        body = {'kind': 'sync', 'fids': ['95', '166', '95'], 'pages': 2, 'start_page': 3}
+        preview = self.jobs.preview(body)
+        self.assertEqual(preview['fids'], ['95', '166'])
+        self.assertEqual(preview['pages'], 4)
+        job_id = self.jobs.submit(body)['id']
+        self.assertEqual(self.row(job_id)['params']['fids'], ['95', '166'])
+        config = self.jobs.executor.submit.call_args.args[-1]
+        requests = []
+
+        def fetch(pair, **kwargs):
+            page, url = pair
+            requests.append((parse_qs(urlsplit(url).query)['fid'][0], page))
+            return page, []
+
+        with patch('forum_backend.services.managed_crawler.crawler.fetch_list_page', side_effect=fetch):
+            ManagedCrawler(config, job_id, self.path).run('sync')
+        self.assertEqual(requests, [('95', 3), ('95', 4), ('166', 3), ('166', 4)])
+        self.assertEqual(self.jobs.preview({'kind': 'sync'})['fids'], ['95', '97', '166'])
+
+    def test_invalid_board_selection_never_falls_back_to_all(self):
+        for fids in (None, [], '95', ['95', 'unknown'], [95], [{}]):
+            with self.assertRaises(ValueError):
+                self.jobs.submit({'kind': 'sync', 'fids': fids})
+        with self.assertRaises(ValueError):
+            self.jobs.submit({'kind': 'sync', 'fid': '95', 'fids': ['95']})
+        self.assertFalse(self.jobs.list()['items'])
 
     def test_fixed_list_retry_only_missing_page(self):
         job_id, runner = self.start({'kind': 'sync', 'pages': 3})

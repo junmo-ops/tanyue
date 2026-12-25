@@ -23,6 +23,73 @@ BODY = {'url': 'https://example.test/bbs/forum.php', 'name': '测试论坛', 'fo
 
 
 class MultiSiteTests(unittest.TestCase):
+    def test_manage_boards_persists_per_site_and_preserves_old_threads(self):
+        with TemporaryDirectory() as root:
+            default = SimpleNamespace(database_path=str(Path(root) / 'default.db'),
+                                      base_url='', environment='test', config=load_config())
+            registry = SiteRegistry(default)
+            try:
+                key = registry.add({**BODY, 'cookie': 'test=1'})['id']
+                other = registry.add({**BODY, 'url': 'https://other.test/'})['id']
+                site = registry.runtimes[key]
+                with database(site.database_path) as conn:
+                    upsert_thread(conn, parse_topics(LIST, site.base_url)[0], 1, 'now', fid='97')
+                with patch('forum_backend.services.sites.fetch_page', return_value=INDEX.replace('97', '98')) as fetch:
+                    result = registry.discover_boards(key)
+                    self.assertEqual(fetch.call_args.args[1], 'test=1')
+                self.assertEqual(result['selected'], BODY['forums'])
+                update = {'previous': result['selected'], 'fids': ['98']}
+                for ids in ([], ['99'], [None]):
+                    with self.assertRaises(ValueError):
+                        registry.save_boards(key, {**update, 'fids': ids})
+                with patch.object(Path, 'replace', side_effect=PermissionError):
+                    with self.assertRaises(ValueError):
+                        registry.save_boards(key, update)
+                self.assertEqual(site.crawl_jobs.preview({'kind': 'sync'})['fids'], ['97'])
+                registry.save_boards(key, update)
+                self.assertEqual(site.crawl_jobs.preview({'kind': 'sync'})['fids'], ['98'])
+                with self.assertRaisesRegex(ValueError, '已变更'):
+                    registry.save_boards(key, update)
+                with self.assertRaises(ValueError):
+                    site.crawl_jobs.prepare({'kind': 'sync', 'fid': '97'})
+                self.assertEqual(registry.runtimes[other].config['list_sync']['forums'], BODY['forums'])
+            finally:
+                registry.close()
+            reopened = SiteRegistry(default)
+            try:
+                self.assertEqual(reopened.runtimes[key].crawl_jobs.list()['forums'], [{'value':'98','label':'技术交流'}])
+                rows = self.request(reopened, key)[1]['items']
+                self.assertIn({'fid':'97', 'forum_name':'技术交流', 'thread_count':1}, rows)
+            finally:
+                reopened.close()
+
+    def test_cookie_update_is_private_atomic_and_site_scoped(self):
+        with TemporaryDirectory() as root:
+            default = SimpleNamespace(database_path=str(Path(root) / 'default.db'),
+                                      base_url='', environment='test', config=load_config())
+            registry = SiteRegistry(default)
+            try:
+                first = registry.add({**BODY, 'cookie': 'old=1'})
+                other = registry.add({**BODY, 'url': 'https://other.test/', 'cookie': 'other=1'})
+                site = registry.runtimes[first['id']]
+                jobs = site.crawl_jobs
+                for bad in (None, '', 'invalid', 'auth=', 'x=1\r\nHost: bad', 'a=1; broken', 'x=' + 'a'*32768):
+                    with self.assertRaises(ValueError):
+                        jobs.update_cookie({'cookie': bad})
+                with patch.object(Path, 'replace', side_effect=PermissionError):
+                    with self.assertRaises(ValueError):
+                        jobs.update_cookie({'cookie': 'auth=failed'})
+                self.assertEqual(site_cookie(site.config), 'old=1')
+                result = jobs.update_cookie({'cookie': 'Cookie: auth=new==; sid=123'})
+                self.assertEqual(site_cookie(site.config), 'auth=new==; sid=123')
+                self.assertEqual(site_cookie(registry.runtimes[other['id']].config), 'other=1')
+                self.assertNotIn('auth=new', json.dumps([result, jobs.admin(), registry.listing()]))
+                for prefix in ('\\\r\n', '\\', 'Cookie: '):
+                    jobs.update_cookie({'cookie': prefix + r'key_1=abc==; \_safe=xyz%2B; a=b\_c'})
+                    self.assertEqual(site_cookie(site.config), r'key_1=abc==; _safe=xyz%2B; a=b\_c')
+            finally:
+                registry.close()
+
     def test_discovery_and_sample(self):
         def fetch(url, cookie, **options):
             self.assertTrue(url.startswith('https://example.test/bbs/'))

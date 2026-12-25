@@ -101,6 +101,7 @@ class ForumRequestHandler(BaseHTTPRequestHandler):
 
     def _select_site(self):
         key = self.headers.get('X-Forum-Site', 'default')
+        self.site_key = key
         self.site = self.server.sites.runtimes.get(key)
         if self.site is None:
             self._send_json({'error': '站点不存在'}, 404)
@@ -231,6 +232,8 @@ class ForumRequestHandler(BaseHTTPRequestHandler):
         if not self._select_site():
             return
         crawl_actions = {
+            '/api/crawl-admin/boards/discover': lambda body: self.server.sites.discover_boards(self.site_key),
+            '/api/crawl-admin/boards': lambda body: self.server.sites.save_boards(self.site_key, body),
             '/api/history': lambda body: record_visit(self.site.database_path, body),
             '/api/crawl-jobs': self.site.crawl_jobs.submit,
             '/api/rankings/refresh': lambda body: self.site.crawl_jobs.submit_rankings(),
@@ -238,6 +241,7 @@ class ForumRequestHandler(BaseHTTPRequestHandler):
             '/api/crawl-jobs/resume': lambda body: self.site.crawl_jobs.resume(body.get('id')),
             '/api/crawl-jobs/preview': self.site.crawl_jobs.preview,
             '/api/crawl-admin/settings': self.site.crawl_jobs.save_settings,
+            '/api/crawl-admin/cookie': self.site.crawl_jobs.update_cookie,
             '/api/crawl-admin/check-login': lambda body: self.site.crawl_jobs.check_login(),
             '/api/crawl-admin/presets': self.site.crawl_jobs.save_preset,
             '/api/crawl-admin/presets/run': lambda body: self.site.crawl_jobs.run_preset(body.get('id')),
@@ -404,6 +408,27 @@ class ForumServer(ThreadingHTTPServer):
 def lan_ipv4_candidates(subnets=None) -> list[str]:
     """Best-effort local interface discovery; never advertise loopback addresses."""
     candidates = []
+    if sys.platform == 'win32' and subnets is not None:
+        # Hostname lookup may return only a VPN address and gives no subnet mask.
+        command = (
+            "Get-NetAdapter -Physical | Where-Object Status -eq Up | "
+            "Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | "
+            "Where-Object { -not $_.SkipAsSource } | "
+            "ForEach-Object { $_.IPAddress + '/' + $_.PrefixLength }"
+        )
+        try:
+            output = subprocess.run(
+                ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+                capture_output=True, check=True, timeout=15,
+            ).stdout.decode('ascii', errors='ignore')
+            for line in output.splitlines():
+                if '/' not in line:
+                    continue
+                interface = ipaddress.IPv4Interface(line.strip())
+                candidates.append(str(interface.ip))
+                subnets[str(interface.ip)] = interface.network
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
     if sys.platform == 'darwin':
         try:
             output = subprocess.run(['/sbin/ifconfig'], capture_output=True, text=True,
@@ -531,7 +556,8 @@ def start_tailnet_listener(server):
     return tailnet
 
 
-def run_server(config_path: str = DEFAULT_CONFIG, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, *, auto_lan: bool = False) -> None:
+def run_server(config_path: str = DEFAULT_CONFIG, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, *,
+               auto_lan: bool = False, trusted_lan: bool = False) -> None:
     """启动本地 API 与前端静态文件服务。"""
     config = load_config(config_path)
     database_path = resolve_database_path(config)
@@ -543,13 +569,14 @@ def run_server(config_path: str = DEFAULT_CONFIG, host: str = DEFAULT_HOST, port
     server = ForumServer((host, port), ForumRequestHandler, database_path, base_url, static_root, environment, config)
     lan = tailnet = None
     private_access = (auto_lan and host == DEFAULT_HOST
-                      and config.get('server', {}).get('private_network_access') is True)
+                      and (trusted_lan or config.get('server', {}).get('private_network_access') is True))
     try:
         print_access_urls(host, server.server_port)
         if private_access:
             server.credential = None
             lan = start_lan_listener(server, private_access=True)
-            tailnet = start_tailnet_listener(server)
+            if not trusted_lan:
+                tailnet = start_tailnet_listener(server)
         elif auto_lan and host == DEFAULT_HOST and (sys.stdout.isatty() or server.credential):
             lan = start_lan_listener(server, config.get('server', {}).get('trusted_lan_subnet'))
         server.serve_forever()

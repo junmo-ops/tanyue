@@ -46,7 +46,7 @@ export default function JobDetail({ job, observedAt, actions, onBack }) {
     <Descriptions column={1} size="small" items={[
       {key:'created',label:'提交时间',children:time(job.created_at)},
       {key:'finished',label:'结束时间',children:time(job.finished_at)},
-      {key:'params',label:'采集范围',children:Object.entries(job.params || {}).map(([key, value]) => `${({fid:'板块',pages:'每板块页数',start_page:'起始页',limit:'帖子上限',tids:'帖子 ID'})[key] || key}：${value}`).join('；') || '使用提交时的默认配置'},
+      {key:'params',label:'采集范围',children:Object.entries(job.params || {}).map(([key, value]) => `${({fid:'板块',fids:'板块 ID',pages:'每板块页数',start_page:'起始页',limit:'帖子上限',tids:'帖子 ID'})[key] || key}：${value}`).join('；') || '使用提交时的默认配置'},
     ]} />
     <Collapse activeKey={expanded} onChange={setExpanded} items={[{key:'log',label:'原始运行日志',children:<>
       <div className="crawl-log-tools"><Space><Switch size="small" checked={follow} onChange={setFollow} aria-label="跟随最新日志" /><span>跟随最新</span></Space><Button className="mobile-quiet-action" size="small" onClick={copyLog}>复制日志</Button></div>

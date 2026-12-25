@@ -4,6 +4,7 @@ import Switch from 'antd-mobile/es/components/switch'
 import { Field, KV, Section, Disclosure } from './ui.jsx'
 
 import Choice from './Choice.jsx'
+import TaskBoards from '../features/crawl/TaskBoards.jsx'
 import { kinds, nextKey } from './AdminData.js'
 
 export function Entry({label,value,onChange,type='text',...props}){
@@ -12,8 +13,10 @@ export function Entry({label,value,onChange,type='text',...props}){
 export function TaskFields({step,set,forums,showKind=true}){
   const update=(key,value)=>set({...step,[key]:value})
   return <>{showKind&&<Choice label="任务类型" value={step.kind} onChange={kind=>set({kind})} options={Object.entries(kinds)}/>}
-    {step.kind==='sync'&&<><Choice inline={!showKind} label="板块" value={step.fid} options={[[ '', '全部已配置板块'],...forums.map(f=>[f.value,f.label])]} onChange={v=>update('fid',v)}/>
-    <PageFields collapsed={showKind}><div className="ta-pair"><Entry type="number" label="抓取页数" placeholder="自动增量" value={step.pages} min={1} max={2000} onChange={v=>update('pages',v)}/><Entry type="number" label="起始页" placeholder="默认 1" value={step.start_page} min={1} max={100000} onChange={v=>update('start_page',v)}/></div></PageFields></>}
+    {step.kind==='sync'&&<>{showKind
+      ? <div className="ty-field"><span>板块（可多选）</span><TaskBoards forums={forums} value={step.fids} onChange={ids=>update('fids',ids)}/></div>
+      : <Choice inline label="板块" value={step.fid} options={[[ '', '全部已配置板块'],...forums.map(f=>[f.value,f.label])]} onChange={v=>update('fid',v)}/>}
+    <PageFields collapsed={showKind}><div className="ta-pair"><Entry type="number" label="每板块页数" placeholder="自动增量" value={step.pages} min={1} max={2000} onChange={v=>update('pages',v)}/><Entry type="number" label="起始页" placeholder="默认 1" value={step.start_page} min={1} max={100000} onChange={v=>update('start_page',v)}/></div></PageFields></>}
     {['details','comments'].includes(step.kind)&&<Entry type="number" label="处理上限" placeholder="使用采集配置" min={1} max={100000} value={step.limit} onChange={v=>update('limit',v)}/>}
     {step.kind==='details'&&<Entry label="指定帖子 ID（可选）" value={step.tids} placeholder="英文逗号分隔" onChange={v=>update('tids',v)}/>}
   </>

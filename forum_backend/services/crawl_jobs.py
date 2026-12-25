@@ -89,7 +89,7 @@ class CrawlJobs(CrawlAdminMixin):
             if set(body) != {'kind'}:
                 raise ValueError('排行榜采集不需要额外参数')
             return kind, config, params
-        allowed = {'kind', 'fid', 'pages', 'start_page'} if kind == 'sync' else {'kind', 'limit', 'tids'} if kind == 'details' else {'kind', 'limit'}
+        allowed = {'kind', 'fid', 'fids', 'pages', 'start_page'} if kind == 'sync' else {'kind', 'limit', 'tids'} if kind == 'details' else {'kind', 'limit'}
         if set(body) - allowed:
             raise ValueError('包含不支持的采集参数')
         for key, maximum in [('pages', 2000), ('start_page', 100000), ('limit', 100000)]:
@@ -100,7 +100,18 @@ class CrawlJobs(CrawlAdminMixin):
                 params[key] = value
         if kind == 'sync':
             fid = body.get('fid')
-            if fid:
+            if 'fids' in body:
+                if 'fid' in body:
+                    raise ValueError('请勿同时指定单个板块和板块列表')
+                selected = body['fids']
+                if not isinstance(selected, list) or not selected:
+                    raise ValueError('请至少选择一个采集板块')
+                available = set(configured_fids(config))
+                if any(not isinstance(item, str) or item not in available for item in selected):
+                    raise ValueError('所选板块已不在采集配置中，请重新选择')
+                params['fids'] = list(dict.fromkeys(selected))
+                config['list_sync']['fids'] = params['fids']
+            elif fid:
                 if fid not in configured_fids(config):
                     raise ValueError('请选择已配置的板块')
                 params['fid'] = fid
@@ -153,8 +164,15 @@ class CrawlJobs(CrawlAdminMixin):
                 for kind, config, params in prepared:
                     job_id = uuid.uuid4().hex
                     ids.append(job_id)
+                    snapshot = settings
+                    if kind == 'sync':
+                        # Board edits must not change the scope of an already queued sync.
+                        sync = dict(settings['list_sync'])
+                        sync['fids'] = configured_fids(config)
+                        sync['forums'] = {fid: forum_display_name(fid, config) for fid in sync['fids']}
+                        snapshot = {**settings, 'list_sync': sync}
                     conn.execute('INSERT INTO crawl_jobs(id,kind,params,status,settings,parent_id) VALUES (?,?,?,?,?,?)',
-                        (job_id, kind, json.dumps(params), 'queued', json.dumps(settings), parent_id))
+                        (job_id, kind, json.dumps(params), 'queued', json.dumps(snapshot), parent_id))
             self._dispatch_locked()
         return {'id': ids[0], 'ids': ids}
 

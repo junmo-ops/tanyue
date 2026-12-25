@@ -8,6 +8,7 @@ import { Entry, TaskFields, PlanFields, ScheduleFields } from './AdminForms.jsx'
 import Choice from './Choice.jsx'
 import { kinds, nextKey, settingsFields } from './AdminData.js'
 import './Admin.css'
+import BoardManager from '../features/crawl/BoardManager.jsx'
 
 const views=[['overview','概览'],['records','任务记录'],['plans','方案与定时'],['settings','设置']]
 const filters=[['all','全部'],['active','进行中'],['errors','异常'],['history','历史']]
@@ -58,7 +59,7 @@ function JobInfo({job,action,back,busy,observedAt}){
  <KV label="开始时间">{time(job.started_at)}</KV>
  {job.started_at&&<KV label="耗时">{duration(Math.max(0,Math.round(((job.finished_at?jobDate(job.finished_at):observedAt)-jobDate(job.started_at))/1000)))}</KV>}
  <Disclosure label="执行信息" className="ta-disclosure" summaryClassName="ta-line"><KV label="提交时间">{time(job.created_at)}</KV><KV label="结束时间">{time(job.finished_at)}</KV><KV label="执行进度">{p.completed||0}{p.total_known?' / '+p.total:''}</KV>{job.kind==='comments'&&<KV label="保存评论">{p.saved_comments||0}</KV>}
- <KV label="采集范围">{Object.entries(job.params||{}).map(([k,v])=>({fid:'板块',pages:'页数',start_page:'起始页',limit:'上限',tids:'指定帖子'}[k]||k)+' '+v).join(' · ')||'使用提交时的配置'}</KV></Disclosure>
+ <KV label="采集范围">{Object.entries(job.params||{}).map(([k,v])=>({fid:'板块',fids:'板块 ID',pages:'每板块页数',start_page:'起始页',limit:'上限',tids:'指定帖子'}[k]||k)+' '+v).join(' · ')||'使用提交时的配置'}</KV></Disclosure>
  {p.errors?.map((e,i)=><Notice key={i}>{[e.target,e.page&&'第 '+e.page+' 页',e.error].filter(Boolean).join(' · ')}</Notice>)}
  <Disclosure label="运行日志" className="ta-disclosure" summaryClassName="ta-line"><KV label="跟随最新"><Switch checked={follow} onChange={setFollow}/></KV><button className="ty-link" onClick={async()=>{try{await navigator.clipboard.writeText(job.log||'');setCopied('已复制')}catch{setCopied('请长按日志复制')}}}>{copied||'复制日志'}</button><pre ref={log} className="ta-log">{job.log||'暂无日志'}</pre></Disclosure>
  <div className="ta-actions"><button onClick={back}>查看帖子列表</button>{(active(job)||failed(job)||job.status==='cancelled')&&<button disabled={busy||job.status==='stopping'} onClick={()=>action(active(job)?'stop':'resume',job.id)}>{active(job)?job.status==='queued'?'取消排队':'停止任务':'继续未完成'}</button>}</div></>
@@ -85,7 +86,7 @@ export default function Admin({back}){
  const shown=view==='overview'?history.slice(0,4):filtered.slice((shownPage-1)*8,shownPage*8)
  const groups=Object.groupBy?Object.groupBy(shown,j=>shortDate(j.created_at)):shown.reduce((g,j)=>{(g[shortDate(j.created_at)]??=[]).push(j);return g},{})
  function open(which,value={}){setError('');setNotice('');setDraft(value);setPanel(which)}
- function close(){if(!busy){setPanel('');setError('')}}
+ function close(){if(!busy){if(panel==='cookie')setDraft({});setPanel('');setError('')}}
  async function run(fn,success){if(!guard.acquire())return;setBusy(true);setError('');setNotice('')
  try{const response=await fn();success?.(response);refresh(n=>n+1)}catch(e){setError(e.message)}finally{guard.release();setBusy(false)}}
  const finish=text=>()=>{setPanel('');setNotice(text)}
@@ -102,9 +103,14 @@ export default function Admin({back}){
  const errorsBar=offline&&<Notice>暂时无法更新 · {offline}</Notice>
  const settingsRow=f=><div className="ta-line" key={f[1]}><span>{f[2]}</span>{link(<>{config[f[0]][f[1]]} <RightOutline className="ty-icon" aria-hidden="true"/></>,()=>{setSetting(f);open('setting',{value:config[f[0]][f[1]]})})}</div>
  function setOption(section,key,value){setSettings({...config,[section]:{...config[section],[key]:value}})}
- const panelNames={new:'新建采集',preview:'确认采集范围',run:'运行'+draft.name,job:'任务详情',plan:draft.id?'编辑采集方案':'新建采集方案',schedule:draft.id?'编辑定时计划':'新建定时计划',more:'更多操作',delete:draft.type==='presets'?'删除采集方案？':'删除定时计划？',setting:setting?.[2]}
+ const panelNames={cookie:'更新 Cookie',new:'新建采集',preview:'确认采集范围',run:'运行'+draft.name,job:'任务详情',plan:draft.id?'编辑采集方案':'新建采集方案',schedule:draft.id?'编辑定时计划':'新建定时计划',more:'更多操作',delete:draft.type==='presets'?'删除采集方案？':'删除定时计划？',setting:setting?.[2]}
  const buttons={
- new:['预览采集范围',()=>post(jobsUrl+'/preview',clean(draft),result=>{setPreview([result]);setPanel('preview')})],
+ cookie:['保存 Cookie',()=>post(adminUrl+'/cookie',{cookie:draft.cookie},r=>{setDraft({});finish(r.message)()})],
+ new:['预览采集范围',()=>{
+   const body=clean(draft)
+   if(body.kind==='sync')body.fids??=forums.map(f=>f.value)
+   post(jobsUrl+'/preview',body,result=>{setDraft(body);setPreview([result]);setPanel('preview')})
+ }],
  preview:['加入采集队列',()=>post(jobsUrl,clean(draft),queued)],
  run:['加入采集队列',()=>post(adminUrl+'/presets/run',{id:draft.id},queued)],
  plan:['保存方案',()=>post(adminUrl+'/presets',{...draft,steps:draft.steps.map(clean)},finish('方案已保存'))],
@@ -132,16 +138,29 @@ export default function Admin({back}){
  <div className="ta-actions">{tab==='plans'?<>{link('预览并运行',()=>previewPlan(r))}{link('编辑',()=>editPlan(r))}</>:link('编辑计划',()=>editSchedule(r))}
  <button aria-label={r.name+'的更多操作'} onClick={()=>open('more',{type:tab==='plans'?'presets':'schedules',id:r.id,name:r.name,schedule:tab==='schedules'?r:null})}>{tab==='schedules'&&'更多 '}<MoreOutline className="ty-icon" aria-hidden="true"/></button></div></article>)}
  {admin&&!(tab==='plans'?presets:schedules).length&&<Notice>{tab==='plans'?'暂无常用方案':'暂无定时计划'}</Notice>}</>}
- {view==='settings'&&config&&<><Section title="采集配置"/>{settingsFields.filter(f=>f[0]==='list_sync').map(settingsRow)}
+ {view==='settings'&&config&&<><Section title="采集配置"/>
+ <div className="ta-line"><span>已选 {forums.length} 个采集板块</span>{link(<>板块管理 <RightOutline className="ty-icon" aria-hidden="true"/></>,()=>open('boards'),!forums.length)}</div>
+ {settingsFields.filter(f=>f[0]==='list_sync').map(settingsRow)}
  <Disclosure label="帖子详情与评论" className="ta-disclosure" summaryClassName="ta-line">{settingsFields.filter(f=>f[0]==='details'||f[0]==='comments').map(settingsRow)}
  <Choice inline label="每帖评论页数" value={config.comments.pages} options={['all',1,3,5,10,20,50,100].map(v=>[v,v==='all'?'全部页面':v+' 页'])} onChange={v=>setOption('comments','pages',v==='all'?v:Number(v))}/>
  <KV label="重新抓取已完成评论"><Switch checked={config.comments.refresh_existing} onChange={v=>setOption('comments','refresh_existing',v)}/></KV></Disclosure>
  <Section title="网络与登录"/><Disclosure label="网络与重试" className="ta-disclosure" summaryClassName="ta-line">{settingsFields.filter(f=>f[0]==='network').map(settingsRow)}</Disclosure>
+ <div className="ta-line"><span>论坛登录信息</span>{link(<>更新 Cookie <RightOutline className="ty-icon" aria-hidden="true"/></>,()=>open('cookie',{cookie:''}))}</div>
  <div className="ta-line"><span>Cookie 与站点访问</span>{link(<> 检查 <RightOutline className="ty-icon" aria-hidden="true"/></>,()=>post(adminUrl+'/check-login',{},r=>setNotice(r.message)))}</div><p className="ta-note">配置将在下次提交任务时生效。</p>
  <div className="ta-settings-save"><small>{settings?'尚未保存':'已同步'}</small><Primary disabled={!settings||busy} onClick={()=>post(adminUrl+'/settings',settings,()=>{setSettings(null);setNotice('配置已保存')})}>保存配置</Primary></div></>}
  </Body>
- {panel&&<Sheet title={panelNames[panel]} onClose={close} footer={buttons[panel]&&<>{link(panel==='preview'?'返回修改':'取消',()=>panel==='preview'?setPanel('new'):close())}<Primary className={panel==='delete'?'ta-danger':''} disabled={busy} onClick={buttons[panel][1]}>{buttons[panel][0]}</Primary></>}>
+ {panel==='boards'&&<BoardManager siteName={jobs.site_name} forums={forums} presets={presets} onClose={close}
+   onSaved={items=>{
+     setJobs(current=>({...current,forums:items}))
+     finish(`已保存 ${items.length} 个采集板块`)()
+     refresh(n=>n+1)
+   }}/>}
+ {panel&&panel!=='boards'&&<Sheet title={panelNames[panel]} onClose={close} footer={buttons[panel]&&<>{link(panel==='preview'?'返回修改':'取消',()=>panel==='preview'?setPanel('new'):close())}<Primary className={panel==='delete'?'ta-danger':''} disabled={busy||(panel==='new'&&draft.kind==='sync'&&!(draft.fids??forums).length)||(panel==='cookie'&&!draft.cookie?.trim())} onClick={buttons[panel][1]}>{buttons[panel][0]}</Primary></>}>
  {error&&<Notice>{error}</Notice>}
+ {panel==='cookie'&&<>
+   <p className="ta-note">保存后将覆盖「{jobs?.site_name||'当前论坛'}」的登录信息。请仅在可信网络操作。</p>
+   <Entry label="新 Cookie" type="password" autoComplete="off" disabled={busy} placeholder="粘贴完整 Cookie，例如 a=1; b=2" value={draft.cookie} onChange={cookie=>setDraft({cookie})}/>
+ </>}
  {panel==='new'&&<TaskFields step={draft} set={setDraft} forums={forums}/>}
  {panel==='plan'&&<PlanFields draft={draft} set={setDraft} forums={forums}/>}
  {panel==='schedule'&&<ScheduleFields draft={draft} set={setDraft} presets={presets}/>}

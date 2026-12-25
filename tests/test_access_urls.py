@@ -6,6 +6,29 @@ from forum_backend.api.server import lan_ipv4_candidates, print_access_urls, sta
 
 
 class AccessUrlsTests(unittest.TestCase):
+    def test_windows_listener_uses_physical_adapter_and_actual_prefix(self):
+        server = SimpleNamespace(server_port=8000, sites=object(), static_root='web', credential=b'old')
+        result = SimpleNamespace(stdout=b'192.168.3.20/23\r\n')
+        with patch('forum_backend.api.server.sys.platform', 'win32'), \
+             patch('forum_backend.api.server.subprocess.run', return_value=result), \
+             patch('forum_backend.api.server.socket.getaddrinfo') as dns, \
+             patch('forum_backend.api.server.ThreadingHTTPServer') as listener, \
+             patch('forum_backend.api.server.threading.Thread'), patch('builtins.print'):
+            lan = start_lan_listener(server, private_access=True)
+        dns.assert_not_called()
+        self.assertEqual(listener.call_args.args[0], ('192.168.3.20', 8000))
+        self.assertEqual(str(lan.trusted_subnet), '192.168.2.0/23')
+        self.assertIsNone(lan.credential)
+
+    def test_windows_unknown_subnet_never_opens_passwordless_listener(self):
+        rows = [(None, None, None, None, ('192.168.1.20', 0))]
+        with patch('forum_backend.api.server.sys.platform', 'win32'), \
+             patch('forum_backend.api.server.subprocess.run', side_effect=OSError), \
+             patch('forum_backend.api.server.socket.getaddrinfo', return_value=rows), \
+             patch('forum_backend.api.server.ThreadingHTTPServer') as listener, patch('builtins.print'):
+            self.assertIsNone(start_lan_listener(SimpleNamespace(), private_access=True))
+        listener.assert_not_called()
+
     def test_mac_uses_active_lan_interface_not_hostname_loopback(self):
         output = '''lo0: flags=8049
 \tinet 127.0.0.1 netmask 0xff000000

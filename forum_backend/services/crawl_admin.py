@@ -3,9 +3,11 @@ import datetime as dt
 import json
 import logging
 import re
+import tempfile
 import time
 import uuid
 from forum_backend.config import site_cookie
+from forum_backend.public_http import ForumAddressError
 from pathlib import Path
 
 from forum_backend.config import configured_fids, load_cookie, source_url_from_config
@@ -65,6 +67,40 @@ class CrawlAdminMixin:
                 'detail_pending': totals.get('pending', 0), 'detail_failed': totals.get('failed', 0),
                 'settings': safe_settings(config), 'note': '预览不访问网站；排队任务会在开始执行时重新确定待处理帖子。'}
 
+    def update_cookie(self, body):
+        value = body.get('cookie')
+        if isinstance(value, str):
+            # Some copied snippets start with a continuation slash. Password
+            # inputs can strip the newline, leaving it attached to the first key.
+            value = value.strip().removeprefix('\\').strip()
+            value = re.sub(r'^cookie: *', '', value, flags=re.I)
+            # Only unescape underscores in names, never rewrite token values.
+            value = re.sub(r'(^|;)([^;=]+)(?==)',
+                           lambda m: m.group(1) + m.group(2).replace('\\_', '_'), value)
+        if not isinstance(value, str) or not value.isascii() or not value.isprintable():
+            raise ValueError('请粘贴单行 Cookie，不要包含换行或其他请求头。')
+        pairs = value.removesuffix(';').split(';')
+        if len(value) > 32768 or not any(p.strip().partition('=')[2] for p in pairs) or not all(
+            re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+=[^;]*", p.strip()) for p in pairs
+        ):
+            raise ValueError('Cookie 格式无效，请粘贴完整的 name=value; name2=value2 内容（最多 32 KB）。')
+        path = self.config.get('_cookie_file') or self.config.get('site', {}).get('cookie_file')
+        if not path or self.config.get('_cookie'):
+            raise ValueError('当前论坛未使用 Cookie 文件，无法在线更新。')
+        target = Path(path)
+        try:
+            with self.lock:
+                tmp = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
+                try:
+                    with tmp:
+                        tmp.write(value.encode('ascii'))
+                    Path(tmp.name).replace(target)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
+        except OSError:
+            raise ValueError('无法保存 Cookie，请检查文件权限或稍后重试。') from None
+        return {'message': 'Cookie 已更新，下次采集时生效。'}
+
     def check_login(self):
         from forum_backend.crawler import fetch_page, parse_topics
         try:
@@ -79,6 +115,8 @@ class CrawlAdminMixin:
                 return {'status': 'unavailable', 'message': '未识别到帖子列表，可能是 Cookie 过期、访问验证或站点结构变化。'}
             logged_in = bool(re.search(r'(action=logout|mod=logging[^\"\']*logout|退出登录)', html, re.I))
             return {'status': 'ok' if logged_in else 'unknown', 'message': 'Cookie 可读取列表，已识别登录标记。' if logged_in else '列表可以访问，但未识别到登录标记，无法确认 Cookie 是否仍有效。'}
+        except ForumAddressError as exc:
+            return {'status': 'unavailable', 'message': str(exc)}
         except Exception:
             return {'status': 'unavailable', 'message': '站点请求失败，请检查域名、网络或 Cookie；没有启动采集。'}
 

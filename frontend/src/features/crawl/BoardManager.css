@@ -1,0 +1,31 @@
+body:has(.board-manager[open]) { overflow: hidden; }
+.board-manager[open] {
+  --board-accent: var(--accent, var(--ui-accent));
+  --board-line: var(--line, var(--ui-line));
+  display:flex; flex-direction:column; gap:10px; box-sizing:border-box;
+  width:min(680px, 94vw); max-height:90dvh; padding:20px; margin:auto;
+  background:var(--paper,var(--ui-surface)); color:var(--ink,var(--ui-ink));
+  font-size:14px; line-height:1.5; border:0; border-radius:14px; box-shadow:0 20px 70px #0003;
+}
+.board-manager::backdrop { background:#0b192a70 }
+.board-manager :is(header,footer,.board-tools,.board-options label) { display:flex; align-items:center; gap:10px }
+.board-manager h2 { margin:0 auto 0 0; font-size:19px }
+.board-manager p,.board-manager small { margin:0; color:var(--muted,var(--ui-muted)); overflow-wrap:anywhere }
+.board-manager [role=alert] { color:var(--amber,#bc591c); max-height:12vh; overflow:auto }
+.board-manager input[type=search] { background:transparent; color:inherit; border:1px solid var(--board-line); padding:10px 12px; border-radius:8px; font-size:16px; width:100% }
+.board-manager button { color:var(--board-accent); background:transparent; font:inherit; font-weight:600; border:none; cursor:pointer; padding:6px 4px }
+.board-manager button:disabled { opacity:.5; cursor:default }
+.board-tools span { margin-right:auto; font-weight:600 }
+.board-options { overflow:auto; overscroll-behavior:contain; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-height:48dvh; min-height:0 }
+.board-options label { border-top:1px solid var(--board-line); padding:10px; min-height:46px; cursor:pointer; box-sizing:border-box }
+.board-options label:has(:checked) { background:var(--tint,var(--ui-accent-soft)); color:var(--board-accent) }
+.board-options label span { flex:1; overflow-wrap:anywhere }
+.board-options input[type=checkbox] { margin:0; width:18px; height:18px; flex:none; accent-color:var(--board-accent) }
+.board-manager footer { justify-content:flex-end; border-top:1px solid var(--board-line); padding-top:12px }
+.board-manager footer button { padding:10px 18px; border-radius:8px }
+.board-manager footer button:last-child { color:white; background:#27586e }
+@media(max-width:600px) {
+  .board-manager[open] { padding:16px; gap:8px; max-height:94dvh; font-size:15px }
+  .board-options { grid-template-columns:1fr }
+  .board-manager .board-tools button { min-height:40px }
+}

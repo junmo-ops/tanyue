@@ -3,6 +3,7 @@ import { Grid } from 'antd'
 import { useControls } from '../useControls.js'
 import { postJson, requestJson } from '../api/client.js'
 import AdminControls from '../features/crawl/AdminControls.jsx'
+import TaskBoards from '../features/crawl/TaskBoards.jsx'
 import CrawlWorkModal from '../features/crawl/CrawlWorkModal.jsx'
 import { ArrowLeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
 import JobDetail from '../features/crawl/JobDetail.jsx'
@@ -40,7 +41,9 @@ export default function CrawlAdminPage({ onBack }) {
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(1)
   const kind = Form.useWatch('kind', form) || 'sync'
+  const fids = Form.useWatch('fids', form)
   const [data, setData] = useState({ items: [], forums: [] })
+  const [boardRevision, setBoardRevision] = useState(0)
   const [selected, setSelected] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -64,7 +67,7 @@ export default function CrawlAdminPage({ onBack }) {
     }
     poll()
     return () => { stopped = true; clearTimeout(timer); controller.abort() }
-  }, [])
+  }, [boardRevision])
   const current = data.items.find((item) => item.id === selected)
   const active = data.items.filter((item) => ['running', 'stopping', 'queued'].includes(item.status))
   const running = active.find((item) => item.status !== 'queued')
@@ -95,7 +98,7 @@ export default function CrawlAdminPage({ onBack }) {
   )
   function taskBody(values = form.getFieldsValue()) {
     const body = { kind: values.kind || 'sync' }
-    const keys = body.kind === 'sync' ? ['fid', 'pages', 'start_page'] : body.kind === 'details' ? ['limit', 'tids'] : body.kind === 'comments' ? ['limit'] : []
+    const keys = body.kind === 'sync' ? ['fids', 'pages', 'start_page'] : body.kind === 'details' ? ['limit', 'tids'] : body.kind === 'comments' ? ['limit'] : []
     keys.forEach((key) => { if (values[key] != null && values[key] !== '') body[key] = values[key] })
     return body
   }
@@ -103,6 +106,7 @@ export default function CrawlAdminPage({ onBack }) {
     setSubmitting(true)
     try {
       const body = taskBody(values)
+      if (body.kind === 'sync') body.fids ??= data.forums.map(f => f.value)
       const result = await postJson('/api/crawl-jobs/preview', body)
       setPreview({ ...result, body })
       setCreating(false)
@@ -152,7 +156,7 @@ export default function CrawlAdminPage({ onBack }) {
   const headerActions = <div className="thread-hero-actions">
     <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>返回帖子</Button>
     {(!isMobile || consoleView) && <Button type="primary" icon={<PlusOutlined />} disabled={!loaded || !!error}
-      onClick={() => setCreating(true)}>新建采集</Button>}
+      onClick={() => { form.resetFields(['fids']); setCreating(true) }}>新建采集</Button>}
   </div>
   const overviewTask = view === 'overview' && currentTask ? <CrawlCurrentTask job={currentTask}
     title={kinds[currentTask.kind] ?? currentTask.kind} labels={states}
@@ -187,7 +191,11 @@ export default function CrawlAdminPage({ onBack }) {
             onClick={() => showRecords('attention')}>异常 {needsAttention.length} 条 <RightOutlined /></Button>}
         </div>}
         <AdminControls view={view} isMobile={isMobile} onQueued={queued} onNavigate={setView}
-          forums={data.forums} overviewTask={overviewTask} showOverview={loaded} />
+          onForumsChange={forums => {
+            setData(current => ({ ...current, forums }))
+            setBoardRevision(n => n + 1)
+          }}
+          siteName={data.site_name} forums={data.forums} overviewTask={overviewTask} showOverview={loaded} />
         {consoleView && loaded && <CrawlRecords
           overview={view === 'overview'} records={records}
           filterOptions={recordFilters.map(option => ({ ...option, label: `${option.label} ${groups[option.value].length}` }))}
@@ -199,14 +207,16 @@ export default function CrawlAdminPage({ onBack }) {
         {current ? <JobDetail key={current.id} job={current} observedAt={observedAt} actions={actions(current)} onBack={onBack} /> : <Empty description="该记录已不在最近任务中" />}
       </Drawer>
       <CrawlWorkModal isMobile={isMobile} title="新建采集" open={creating} onCancel={() => setCreating(false)} confirmLoading={submitting} okText="预览采集范围"
-        okButtonProps={{ htmlType: 'submit', form: 'crawl_task', disabled: !loaded || !!error }} forceRender>
+        okButtonProps={{ htmlType: 'submit', form: 'crawl_task', disabled: !loaded || !!error || (kind === 'sync' && !(fids ?? data.forums).length) }} forceRender>
           <Form className="crawl-work-form" id="crawl_task" name="crawl_task" form={form} layout="vertical" initialValues={{ kind: 'sync' }} onFinish={showPreview}>
             <Form.Item name="kind" label="采集类型"><Select options={Object.entries(kinds).map(([value, label]) => ({ value, label }))} /></Form.Item>
             {kind === 'sync' ? <>
-              <Form.Item name="fid" label="板块"><Select allowClear placeholder="全部已配置板块" options={data.forums} /></Form.Item>
+              <Form.Item name="fids" label="板块（可多选）">
+                <TaskBoards forums={data.forums} />
+              </Form.Item>
               <Collapse ghost items={[{ key: 'range', label: '指定页数与起始页（可选）', forceRender: true, children: <>
               <div className="crawl-work-field-pair">
-                <Form.Item name="pages" label="抓取页数"><InputNumber min={1} max={2000} precision={0} inputMode="numeric" placeholder="自动增量" /></Form.Item>
+                <Form.Item name="pages" label="每个板块抓取页数"><InputNumber min={1} max={2000} precision={0} inputMode="numeric" placeholder="自动增量" /></Form.Item>
                 <Form.Item name="start_page" label="起始页"><InputNumber min={1} max={100000} precision={0} inputMode="numeric" placeholder="1" /></Form.Item>
               </div>
               <Typography.Text type="secondary">填写起始页时，也需要填写抓取页数。</Typography.Text>
@@ -224,7 +234,7 @@ export default function CrawlAdminPage({ onBack }) {
           <Descriptions column={1} items={[
             { key: 'db', label: '数据环境', children: `${preview.environment} · ${preview.database}` },
             { key: 'kind', label: '任务类型', children: kinds[preview.kind] },
-            { key: 'range', label: '预计范围', children: preview.kind === 'sync' ? `${preview.fids.map((fid) => data.forums.find((f) => f.value === fid)?.label || fid).join('、')} · ${preview.pages ? `${preview.pages} 页` : '自动增量，页数待定'}` : `${preview.target_count} ${preview.kind === 'rankings' ? '份榜单' : '个帖子'}` },
+            { key: 'range', label: '预计范围', children: preview.kind === 'sync' ? `${preview.fids.map((fid) => data.forums.find((f) => f.value === fid)?.label || fid).join('、')} · ${preview.pages ? `共 ${preview.pages} 页` : '自动增量，页数待定'}` : `${preview.target_count} ${preview.kind === 'rankings' ? '份榜单' : '个帖子'}` },
             { key: 'pending', label: '详情待办', children: `${preview.detail_pending} 个待抓取，${preview.detail_failed} 个失败` },
           ]} />
           <Typography.Paragraph type="secondary">{preview.note}</Typography.Paragraph>

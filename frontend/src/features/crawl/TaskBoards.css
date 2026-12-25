@@ -1,0 +1,27 @@
+.task-boards {
+  --task-color: var(--accent, var(--ui-accent));
+  --task-line: var(--line, var(--ui-line));
+  min-width: 0;
+}
+.task-boards input[type=search] {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--task-line);
+  border-radius: 7px; background: transparent; color: inherit; font-size: 16px;
+}
+.task-boards-tools { display:flex; align-items:center; gap:8px }
+.task-boards-tools span { margin-right:auto; color:var(--muted, var(--ui-muted)); font-size:13px }
+.task-boards-tools button {
+  min-height:38px; padding:0 4px; background:none; border:0; font:inherit; color:var(--task-color); cursor:pointer;
+}
+.task-boards small { display:block; padding:4px 0; color:var(--muted,var(--ui-muted)) }
+.task-boards [role=alert] { color:var(--amber,#bc591c) }
+.task-board-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; max-height: min(32dvh,240px); overflow:auto; overscroll-behavior:contain }
+.task-board-list label {
+  display:flex; align-items:center; min-height:42px; gap:8px; box-sizing:border-box;
+  border:1px solid var(--task-line); border-radius:7px; padding:6px 10px; overflow-wrap:anywhere; cursor:pointer;
+}
+.task-board-list label:has(:checked) { background:var(--tint,var(--ui-accent-soft)); color:var(--task-color); border-color:currentColor }
+.task-board-list input[type=checkbox] { width:17px; height:17px; flex:none; margin:0; accent-color:var(--task-color) }
+@media(max-width:600px) {
+  .task-board-list { grid-template-columns:1fr }
+  .task-board-list label, .task-boards-tools button { min-height:44px }
+}

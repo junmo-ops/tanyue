@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
-from forum_backend.config import extract_tid
+from forum_backend.config import configured_fids, extract_tid, forum_display_name, site_cookie
 from forum_backend.crawler import fetch_page
 from forum_backend.db import init_db
 from forum_backend.parsers import parse_detail_page, parse_topics
@@ -135,11 +135,16 @@ class SiteRegistry:
         self.root = sites_directory(default.database_path)
         self.lock = threading.RLock()
         self.closed = False
+        self.board_catalogs = {}
         self.runtimes = {'default': default}
         self.records = {'default': {'id': 'default', 'name': '默认论坛', 'url': default.base_url}}
         if not default.base_url:
             self.records.clear()
             self.runtimes.clear()
+        elif (self.root / 'default-boards.json').exists():
+            saved = json.loads((self.root / 'default-boards.json').read_text(encoding='utf-8'))
+            if saved['url'] == default.base_url:
+                self._apply_boards(default, saved)
         for file in sorted(self.root.glob('*/site.json')):
             record = json.loads(file.read_text(encoding='utf-8'))
             self._activate(file.parent, record)
@@ -170,6 +175,55 @@ class SiteRegistry:
     def listing(self):
         with self.lock:
             return {'items': list(self.records.values())}
+
+    @staticmethod
+    def _selected(site):
+        return {fid: forum_display_name(fid, site.config) for fid in configured_fids(site.config)}
+
+    def discover_boards(self, key):
+        site = self.runtimes[key]
+        try:
+            boards = discover({'url': site.base_url, 'cookie': site_cookie(site.config)})['forums']
+        except (OSError, RuntimeError) as exc:
+            raise ValueError('无法读取论坛板块，请检查网络和登录状态后重试。') from exc
+        with self.lock:
+            self.board_catalogs[key] = boards
+            return {'forums': boards, 'selected': self._selected(site)}
+
+    @staticmethod
+    def _apply_boards(site, record):
+        with site.crawl_jobs.lock:
+            for config in (site.config, site.crawl_jobs.config):
+                sync = {**config['list_sync'], 'forums': record['forums']}
+                sync.pop('fids', None)
+                config['forum_names'] = record['forum_names']
+                config['list_sync'] = sync
+
+    def save_boards(self, key, body):
+        with self.lock:
+            site = self.runtimes[key]
+            previous = self._selected(site)
+            if body.get('previous') != previous:
+                raise ValueError('板块配置已变更，请关闭后重新打开板块管理。')
+            catalog = {**previous, **self.board_catalogs.get(key, {})}
+            ids = body.get('fids')
+            if not isinstance(ids, list) or not ids or not all(isinstance(fid, str) and fid in catalog for fid in ids):
+                raise ValueError('请至少选择一个有效板块，或刷新列表后重试。')
+            forums = {fid: catalog[fid] for fid in ids}
+            aliases = {**site.config.get('forum_names', {}), **previous}
+            record = {**self.records[key], 'forums': forums, 'forum_names': aliases}
+            target = (self.root / 'default-boards.json' if key == 'default'
+                      else Path(site.database_path).with_name('site.json'))
+            pending = target.with_suffix('.tmp')
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                pending.write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+                pending.replace(target)
+            except OSError as exc:
+                raise ValueError('板块配置保存失败，请检查目录写入权限。') from exc
+            self._apply_boards(site, record)
+            self.records[key] = record
+            return {'forums': [{'value': fid, 'label': name} for fid, name in forums.items()]}
 
     def add(self, body):
         base, cookie = connection(body)

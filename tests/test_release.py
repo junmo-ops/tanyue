@@ -12,7 +12,7 @@ from urllib.request import Request
 
 from forum_backend.api.server import ForumRequestHandler, ForumServer
 from forum_backend.config import load_config
-from forum_backend.public_http import SameOriginRedirect, public_connect
+from forum_backend.public_http import SameOriginRedirect, public_connect, _adapter_addresses
 from forum_backend.services.sites import SiteRegistry
 
 
@@ -67,6 +67,32 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(b'200 OK', self.request(server, 'Host: 192.168.1.20:8000', '192.168.1.33'))
         self.assertIn(b'403 Forbidden', self.request(server, 'Host: 192.168.1.20:8000', '192.168.2.33'))
         self.assertIn(b'403 Forbidden', self.request(server, 'Host: another.example', '192.168.1.33'))
+
+    def test_windows_fake_ip_uses_checked_adapter_addresses_only(self):
+        def record(ip):
+            return (socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, 443))
+
+        self.addCleanup(_adapter_addresses.cache_clear)
+        with patch('forum_backend.public_http.sys.platform', 'win32'), \
+             patch('socket.getaddrinfo', return_value=[record('198.18.1.2')]) as resolve, \
+             patch('forum_backend.public_http.subprocess.run') as lookup, \
+             patch('socket.socket') as connect:
+            for bad in (b'', b'198.18.0.1', b'8.8.8.8\n127.0.0.1', b'192.168.1.2', b'malformed'):
+                lookup.return_value.stdout = bad
+                with self.assertRaisesRegex(ValueError, '虚拟地址'):
+                    public_connect(('forum.test', 443), 1)
+            connect.assert_not_called()
+            lookup.return_value.stdout = b'8.8.8.8\r\n'
+            public_connect(('forum.test', 443), 1)
+            connect.return_value.connect.assert_called_once_with(('8.8.8.8', 443))
+            self.assertEqual(lookup.call_args.kwargs['env']['TANYUE_DNS_NAME'], 'forum.test')
+            lookup.reset_mock()
+            with self.assertRaises(ValueError):
+                public_connect(('198.18.1.2', 443), 1)
+            resolve.return_value.append(record('10.0.0.1'))
+            with self.assertRaises(ValueError):
+                public_connect(('mixed.test', 443), 1)
+            lookup.assert_not_called()
 
     def test_private_destinations_and_cross_origin_redirects_are_rejected(self):
         with patch('socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 443))]), patch('socket.socket') as connect:
