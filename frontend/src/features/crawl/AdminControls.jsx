@@ -5,6 +5,8 @@ import { MoreOutlined, PlusOutlined } from '@ant-design/icons'
 import ResponsiveRecords from './ResponsiveRecords.jsx'
 import CrawlWorkModal from './CrawlWorkModal.jsx'
 import BoardManager from './BoardManager.jsx'
+import TaskBoards from './TaskBoards.jsx'
+import { editableStep, invalidBoards } from './planSteps.js'
 import { postJson, requestJson } from '../../api/client.js'
 
 const labels = { sync: '同步列表', details: '补全详情', comments: '抓取评论', rankings: '采集排行榜' }
@@ -67,7 +69,7 @@ export default function AdminControls({ view, isMobile, onQueued, onNavigate, fo
     finally { setBusy('') }
   }
   function editPlan(plan = null) {
-    const next = plan || { name: '', steps: [{ kind: 'sync' }] }
+    const next = plan ? { ...plan, steps: plan.steps.map(editableStep) } : { name: '', steps: [{ kind: 'sync' }] }
     planForm.resetFields(); planForm.setFieldsValue(next); setEditingPlan(next)
   }
   function editSchedule(schedule = null) {
@@ -232,11 +234,13 @@ export default function AdminControls({ view, isMobile, onQueued, onNavigate, fo
                     <Form.Item noStyle shouldUpdate>{() => {
                       const kind = planForm.getFieldValue(['steps', step.name, 'kind'])
                       return kind === 'sync' ? <>
-                        <Form.Item name={[step.name, 'fid']} label="板块">
-                          <Select allowClear placeholder="全部已配置板块" options={forums} />
+                        <Form.Item name={[step.name, 'fids']} label="板块（可多选）"
+                          rules={[{ validator: (_, ids) => invalidBoards(ids, forums)
+                            ? Promise.reject(new Error('请选择有效的采集板块')) : Promise.resolve() }]}>
+                          <TaskBoards plan forums={forums} />
                         </Form.Item>
                         <div className="crawl-plan-page-range">
-                          <Form.Item name={[step.name, 'pages']} label="抓取页数"><InputNumber min={1} max={2000} precision={0} inputMode="numeric" placeholder="自动增量" /></Form.Item>
+                          <Form.Item name={[step.name, 'pages']} label="每板块页数"><InputNumber min={1} max={2000} precision={0} inputMode="numeric" placeholder="自动增量" /></Form.Item>
                           <Form.Item name={[step.name, 'start_page']} label="起始页"><InputNumber min={1} max={100000} precision={0} inputMode="numeric" placeholder="默认 1" /></Form.Item>
                         </div>
                       </> : kind === 'rankings' ? null : <>

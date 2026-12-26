@@ -38,7 +38,8 @@ export default function BoardManager({ siteName, forums, presets, onClose, onSav
 
   const all = Object.entries({ ...previous, ...boards })
   const visible = all.filter(([id, name]) => (name + ' ' + id).toLowerCase().includes(query.trim().toLowerCase()))
-  const affected = presets.filter(p => p.steps.some(s => s.kind === 'sync' && s.fid && !selected.has(String(s.fid))))
+  const affected = presets.filter(p => p.steps.some(s => s.kind === 'sync' &&
+    (s.fids ?? (s.fid ? [s.fid] : [])).some(fid => !selected.has(String(fid)))))
   function change(ids, action) {
     const next = new Set(selected)
     for (const id of ids) {

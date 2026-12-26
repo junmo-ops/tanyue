@@ -98,6 +98,25 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual([self.row(key)['kind'] for key in ids], ['sync', 'details', 'comments'])
         self.assertEqual([self.row(key)['status'] for key in ids], ['running', 'queued', 'queued'])
 
+    def test_scheduled_plan_keeps_each_steps_board_selection(self):
+        self.jobs.config['list_sync']['fids'] = ['95', '97', '166']
+        steps = [{'kind': 'sync', 'fids': ['95', '166'], 'pages': 2},
+                 {'kind': 'sync', 'fid': '97'}, {'kind': 'sync'}]
+        preset = self.jobs.save_preset({'name': '多板块', 'steps': steps})['id']
+        key = self.jobs.save_schedule({'name': '定时同步', 'preset_id': preset, 'mode': 'interval',
+                                       'every_minutes': 60, 'enabled': True})['id']
+        saved = next(p for p in self.jobs.admin()['presets'] if p['id'] == preset)
+        self.assertEqual(saved['steps'], steps)
+        self.assertEqual(self.jobs.preview(saved['steps'][0])['pages'], 4)
+        self.jobs.config['list_sync']['fids'].append('201')
+        with database(self.path) as conn:
+            conn.execute('UPDATE crawl_schedules SET next_run=1 WHERE id=?', (key,))
+        self.jobs.tick(100)
+        with database(self.path) as conn:
+            scopes = [json.loads(row[0])['list_sync']['fids']
+                      for row in conn.execute('SELECT settings FROM crawl_jobs ORDER BY rowid')]
+        self.assertEqual(scopes, [['95', '166'], ['97'], ['95', '97', '166', '201']])
+
     def test_schedule_disabled_skip_and_duplicate_tick(self):
         schedule = {'name': 'test', 'preset_id': 'daily', 'mode': 'interval', 'every_minutes': 60,
                     'daily_time': '09:00', 'busy_policy': 'skip', 'enabled': False}

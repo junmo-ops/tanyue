@@ -9,6 +9,7 @@ import Choice from './Choice.jsx'
 import { kinds, nextKey, settingsFields } from './AdminData.js'
 import './Admin.css'
 import BoardManager from '../features/crawl/BoardManager.jsx'
+import { editableStep, invalidBoards } from '../features/crawl/planSteps.js'
 
 const views=[['overview','概览'],['records','任务记录'],['plans','方案与定时'],['settings','设置']]
 const filters=[['all','全部'],['active','进行中'],['errors','异常'],['history','历史']]
@@ -93,7 +94,7 @@ export default function Admin({back}){
  const post=(path,value,success)=>run(()=>postJson(path,value),success)
  function record(j){setId(j.id);open('job')}
  function showRecords(f){setView('records');setFilter(f);setPage(1)}
- function editPlan(p){open('plan',{id:p?.id,name:p?.name||'',steps:(p?.steps||[{kind:'sync'}]).map(s=>({...s,_key:nextKey()}))})}
+ function editPlan(p){open('plan',{id:p?.id,name:p?.name||'',steps:(p?.steps||[{kind:'sync'}]).map(s=>({...editableStep(s),_key:nextKey()}))})}
  function editSchedule(s){open('schedule',s?{...s,enabled:!!s.enabled}:{name:'',preset_id:'',mode:'daily',daily_time:'23:30',every_minutes:60,enabled:false,busy_policy:'skip'})}
  function previewPlan(p){run(()=>Promise.all(p.steps.map(s=>postJson(jobsUrl+'/preview',s))),values=>{open('run',p);setPreview(values)})}
  function queued(value){setId(value.id||value.ids?.[0]||'');setPanel('job');setNotice('已加入采集队列')}
@@ -155,7 +156,7 @@ export default function Admin({back}){
      finish(`已保存 ${items.length} 个采集板块`)()
      refresh(n=>n+1)
    }}/>}
- {panel&&panel!=='boards'&&<Sheet title={panelNames[panel]} onClose={close} footer={buttons[panel]&&<>{link(panel==='preview'?'返回修改':'取消',()=>panel==='preview'?setPanel('new'):close())}<Primary className={panel==='delete'?'ta-danger':''} disabled={busy||(panel==='new'&&draft.kind==='sync'&&!(draft.fids??forums).length)||(panel==='cookie'&&!draft.cookie?.trim())} onClick={buttons[panel][1]}>{buttons[panel][0]}</Primary></>}>
+ {panel&&panel!=='boards'&&<Sheet title={panelNames[panel]} onClose={close} footer={buttons[panel]&&<>{link(panel==='preview'?'返回修改':'取消',()=>panel==='preview'?setPanel('new'):close())}<Primary className={panel==='delete'?'ta-danger':''} disabled={busy||(panel==='new'&&draft.kind==='sync'&&!(draft.fids??forums).length)||(panel==='plan'&&draft.steps.some(s=>s.kind==='sync'&&invalidBoards(s.fids,forums)))||(panel==='cookie'&&!draft.cookie?.trim())} onClick={buttons[panel][1]}>{buttons[panel][0]}</Primary></>}>
  {error&&<Notice>{error}</Notice>}
  {panel==='cookie'&&<>
    <p className="ta-note">保存后将覆盖「{jobs?.site_name||'当前论坛'}」的登录信息。请仅在可信网络操作。</p>
@@ -168,6 +169,7 @@ export default function Admin({back}){
  {panel==='preview'&&preview[0]&&<Preview value={preview[0]} forums={forums}/>}
  {panel==='run'&&preview.map((value,index)=><section key={index}>
    <Row title={kinds[value.kind]} meta={previewSummary(value,forums)}/>
+   {value.kind==='sync'&&<p className="ta-note">{value.fids.map(id=>forums.find(f=>f.value===id)?.label||id).join('、')}</p>}
    {!value.cookie_available&&!value.anonymous_allowed&&<Notice>Cookie 不可用，请先更新登录信息。</Notice>}
  </section>)}
  {['preview','run'].includes(panel)&&preview[0]?.note&&<p className="ta-note">{preview[0].note}</p>}

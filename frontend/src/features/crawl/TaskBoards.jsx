@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import './TaskBoards.css'
 
-export default function TaskBoards({ forums, value, onChange, id }) {
+export default function TaskBoards({ forums, value, onChange, id, plan = false }) {
   const [query, setQuery] = useState('')
   const selected = new Set(value ?? forums.map(f => f.value))
   const matches = forums.filter(f => (f.label + ' ' + f.value).toLowerCase().includes(query.trim().toLowerCase()))
@@ -15,6 +15,12 @@ export default function TaskBoards({ forums, value, onChange, id }) {
     onChange(forums.map(f => f.value).filter(fid => next.has(fid)))
   }
   return <div className="task-boards" role="group" aria-label="采集板块" id={id}>
+    {plan && <div className="task-board-mode">
+      {value == null ? <span>跟随全部已配置板块，含以后新增的板块。</span> : <>
+        <span>仅采集勾选的板块</span>
+        <button type="button" onClick={() => { setQuery(''); onChange(undefined) }}>恢复跟随全部</button>
+      </>}
+    </div>}
     {(forums.length > 6 || query) && <input type="search" aria-label="搜索采集板块" placeholder="搜索板块名称或 ID"
       value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />}
     <div className="task-boards-tools">

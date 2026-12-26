@@ -8,6 +8,8 @@
   border-radius: 7px; background: transparent; color: inherit; font-size: 16px;
 }
 .task-boards-tools { display:flex; align-items:center; gap:8px }
+.task-board-mode { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-bottom:6px; color:var(--muted,var(--ui-muted)); font-size:13px }
+.task-board-mode button { background:none; border:0; color:var(--task-color); font:inherit; cursor:pointer; padding:6px 0 }
 .task-boards-tools span { margin-right:auto; color:var(--muted, var(--ui-muted)); font-size:13px }
 .task-boards-tools button {
   min-height:38px; padding:0 4px; background:none; border:0; font:inherit; color:var(--task-color); cursor:pointer;
