@@ -4,6 +4,7 @@ import socket
 import tempfile
 import unittest
 from concurrent.futures import Future
+from contextlib import closing
 from unittest import mock
 from urllib.error import URLError
 
@@ -657,7 +658,7 @@ class HotForumTests(unittest.TestCase):
             ), mock.patch("builtins.print"):
                 result = hot_forum.crawl_list_to_db(config)
 
-            with sqlite3.connect(db_path) as conn:
+            with closing(sqlite3.connect(db_path)) as conn:
                 pages = conn.execute("SELECT DISTINCT source_page FROM threads").fetchall()
         self.assertEqual(result["success_count"], 6)
         self.assertEqual(len(submitted), 2)

@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from forum_backend.config import configured_fids, database_settings
+from forum_backend.storage.search import maintain as maintain_search
 from forum_backend.services.comment_jobs import CommentJobs
 from forum_backend.services.crawl_jobs import CrawlBusy, CrawlJobs
 from forum_backend.services.sites import SiteRegistry, discover, probe
@@ -567,6 +568,10 @@ def run_server(config_path: str = DEFAULT_CONFIG, host: str = DEFAULT_HOST, port
     conn = init_db(database_path)
     conn.close()
     server = ForumServer((host, port), ForumRequestHandler, database_path, base_url, static_root, environment, config)
+    stop_search = threading.Event()
+    indexer = threading.Thread(target=maintain_search, args=(server.sites, stop_search),
+                               name='thread-search', daemon=True)
+    indexer.start()
     lan = tailnet = None
     private_access = (auto_lan and host == DEFAULT_HOST
                       and (trusted_lan or config.get('server', {}).get('private_network_access') is True))
@@ -583,6 +588,8 @@ def run_server(config_path: str = DEFAULT_CONFIG, host: str = DEFAULT_HOST, port
     except KeyboardInterrupt:
         print("\nLocal forum browser stopped.")
     finally:
+        stop_search.set()
+        indexer.join(timeout=3)
         for listener in (lan, tailnet):
             if listener is not None:
                 listener.shutdown()

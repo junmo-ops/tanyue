@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .batches import random_batch
+from forum_backend.storage.search import search_filter, search_page
 from .common import (
     ALLOWED_SORTS,
     DEFAULT_RECOMMEND_TOP_PERCENT,
@@ -43,7 +44,8 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
 
     where = []
     values = []
-    for keyword in split_keywords(_first(params, "q", "")):
+    keywords = split_keywords(_first(params, "q", ""))
+    for keyword in keywords:
         where.append("(t.title LIKE ? OR t.tid LIKE ?)")
         values.extend([f"%{keyword}%", f"%{keyword}%"])
     for exclude_q in split_keywords(_first(params, "exclude_q", "")):
@@ -103,8 +105,6 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
     }
     if only_liked:
         where.append("tf.feedback = 'like'")
-    where_sql = " WHERE " + " AND ".join(where) if where else ""
-    recommendation_filter_sql = "AND" if where else "WHERE"
     remaining = None
     offset = (page - 1) * page_size
     recommend_top_percent = _recommend_top_percent(params) if recommend else DEFAULT_RECOMMEND_TOP_PERCENT
@@ -113,6 +113,19 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
     try:
         if recommend:
             ensure_recommendation_candidates(conn, database_path)
+        indexed = None
+        after_tid = _first(params, "after_tid") if hide_seen else ""
+        if keywords:
+            # Read the revision, candidate IDs and page under one snapshot.
+            conn.execute('BEGIN')
+            indexed = search_filter(conn, keywords)
+            if indexed and (recommend or sort == 'interest_score' or after_tid):
+                _, condition, expression = indexed
+                where.append(condition)
+                values.append(expression)
+        where_sql = " WHERE " + " AND ".join(where) if where else ""
+        recommendation_filter_sql = "AND" if where else "WHERE"
+        if recommend:
             page = 1
             page_size = 50
             rows, next_cursor = random_batch(conn, params,
@@ -165,7 +178,6 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
             rows = all_rows[offset : offset + page_size]
         else:
             order_expr = "CAST(rating AS INTEGER)" if sort == "rating" else sort
-            after_tid = _first(params, "after_tid") if hide_seen else ""
             boundary = ""
             boundary_values = []
             if after_tid:
@@ -185,20 +197,30 @@ def query_threads(database_path: str, base_url: str, params: dict, *, config: di
                 boundary = f"({later} OR ({order_expr} IS ? AND t.tid < ?))"
                 boundary_values.extend([value, after_tid])
                 offset = 0
-            # Keep total as the full unread count, but paginate the remaining suffix.
-            suffix_count = f"COUNT(CASE WHEN {boundary} THEN 1 END)" if boundary else "NULL"
-            total, remaining = conn.execute(
-                f"""
-                SELECT COUNT(1), {suffix_count}
-                FROM threads t
-                LEFT JOIN thread_feedback tf USING (tid)
-                {where_sql}
-                """,
-                [*boundary_values, *values],
-            ).fetchone()
-            if boundary:
-                where_sql += f" AND {boundary}"
-                values.extend(boundary_values)
+            if indexed and not boundary:
+                total, ids = search_page(conn, indexed, where_sql, values,
+                                         f"{order_expr} {order.upper()}, tid DESC", offset, page_size)
+                if ids is not None:
+                    values = ids
+                    where_sql = " WHERE t.rowid IN (" + ",".join("?" for _ in ids) + ")" if ids else " WHERE 0"
+                    offset = 0
+            else:
+                # Keep total as the full unread count, but paginate the remaining suffix.
+                suffix_count = f"COUNT(CASE WHEN {boundary} THEN 1 END)" if boundary else "NULL"
+                total, remaining = conn.execute(
+                    f"""
+                    SELECT COUNT(1), {suffix_count}
+                    FROM threads t
+                    LEFT JOIN thread_feedback tf USING (tid)
+                    {where_sql}
+                    """,
+                    [*boundary_values, *values],
+                ).fetchone()
+                if boundary:
+                    where_sql += f" AND {boundary}"
+                    values.extend(boundary_values)
+                elif not total:
+                    where_sql, values = ' WHERE 0', []
             rows = conn.execute(
                 f"""
                 SELECT tid, fid, title, forum_name, author, author_id, posted_at,

@@ -6,14 +6,10 @@ from .common import Counter, NEGATIVE_TOKEN_STOPWORDS, WORD_PATTERN
 
 def ensure_recommendation_candidates(conn: sqlite3.Connection, database_path: str) -> None:
     """在排名缓存为空或仍是旧格式数据时自动刷新。"""
-    row = conn.execute(
-        """
-        SELECT COUNT(1) AS total,
-               SUM(CASE WHEN day_count > 0 AND reply_rank > 0 AND view_rank > 0 THEN 1 ELSE 0 END) AS ranked_total
-        FROM thread_recommendation_candidates
-        """
-    ).fetchone()
-    if row["total"] == 0 or row["ranked_total"] != row["total"]:
+    if not conn.execute('SELECT 1 FROM thread_recommendation_candidates LIMIT 1').fetchone() or conn.execute(
+        """SELECT 1 FROM thread_recommendation_candidates
+           WHERE day_count<=0 OR reply_rank<=0 OR view_rank<=0 LIMIT 1"""
+    ).fetchone():
         rebuild_recommendation_candidates(conn)
         conn.commit()
 
